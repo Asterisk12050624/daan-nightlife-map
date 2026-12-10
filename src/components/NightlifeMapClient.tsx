@@ -1269,7 +1269,7 @@ export default function NightlifeMapClient() {
     }
   }, [origin, showToast, stopGeoWatch, updateOrigin]);
 
-  // 同步 21 間場所發光標記
+  // 同步全部深夜場所發光標記（支援 50 間以上順暢篩選與點選）
   const handleSelectVenue = useCallback((venueId: string, scrollCard: boolean) => {
     setSelectedVenueId(venueId);
     if (window.innerWidth <= 960) {
