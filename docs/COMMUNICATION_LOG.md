@@ -138,5 +138,16 @@
   - 建置 `package.json`（Next.js 15 + React 19 + Leaflet 1.9.4 + TypeScript 5.7）、`tsconfig.json`、`next.config.ts`、`src/data/venues.ts`（21 場所＋7 捷運起點強型別）、`src/lib/travel.ts`、`src/app/layout.tsx`、`globals.css`、`page.tsx`、`NightlifeMapLoader.tsx`（`ssr: false` 動態載入）與 `NightlifeMapClient.tsx`。
   - 完整串接 `src/lib/location/client.ts`：開頁自動查詢與還原已授權位置、同意後同步取得裝置定位與後端 Cookie、節流推送即時座標並顯示後端同步狀態，以及新增一鍵「🔒 撤回定位授權」即時清空後端座標與停止 `watchPosition`。
   - 一併完成短距離路線膠囊防重疊修復，並保留原靜態版檔案完整可用。
-- **管理者最終審查**：驗證 `package.json`／`tsconfig.json`、21 筆場所對齊、全數相對路徑 `import` 與零 `cartocdn` 殘留均全數通過，正式提交並推送至 GitHub `main` 分支。
+- **管理者最終審查**：驗證 `package.json`／`tsconfig.json`、21 筆場所對齊、全數相對路徑 `import` 與零 `cartocdn` 殘留均全數通過，正式提交並推送至 GitHub `main` 分支，並於本機通過 `npm run typecheck` 與 `next build`（Next.js 15.5.29）零錯誤驗證，由使用者順利部署上線至 Vercel（`https://daan-nightlife-map.vercel.app/`）。
+
+---
+
+## 階段 10：GitHub 階段式歷史治理與 50 間深夜場所大規模擴充（2026-12-10 15:44–16:05）
+
+- **階段式 Commit & Push 治理落地**：依使用者要求，將專案歷史整理為 6 個職責清晰的階段式 Commit 與里程碑標籤（`v1.0-static`、`v2.0-nextjs`），並於 `CONTRIBUTING.md` 正式納入階段式提交規範。
+- **大規模資料層擴充（21 間 → 50 間，重點加碼特色酒吧）**：
+  - **Phase 7-1（執行者 A）**：逐筆查證新增 29 間營業中場所（酒吧 +16 至 24 間、宵夜 +10 至 18 間、KTV +3 至 8 間，總計 50 間），主動剔除 Ounce Taipei、阿英海產粥、路上撿到一隻貓、艾莉森等已歇業名單，經管理者 JavaScriptCore 驗證零重複、零座標碰撞後獨立提交 `feat(phase-7/data)`。
+  - **Phase 7-2（執行者 B）**：100% 同步 50 間強型別資料至 `src/data/venues.ts`，新增 `.venue-card` `content-visibility: auto` 捲動效能優化與窄螢幕兩位數計數排距微調；經管理者執行 `npm run typecheck`（0 錯誤）與 `npm run build`（957ms 編譯通過）後獨立提交 `feat(phase-7/nextjs)`。
+  - **Phase 7-3（管理者）**：同步更新 `README.md` 與本溝通紀錄，獨立提交 `docs(phase-7/log)` 並標記 **`v2.1-50-venues`** 推送至 GitHub，觸發 Vercel 自動更新線上版本。
+
 
