@@ -1108,6 +1108,32 @@ body[data-basemap="light"] .map-canvas {
   border-color: var(--color-origin-light);
 }
 
+#btnYouBike[aria-pressed="true"] {
+  border-color: #fbc65a;
+  color: #ffe29c;
+}
+
+.youbike-status {
+  flex-basis: 100%;
+  align-self: flex-end;
+  padding: 4px 8px;
+  background: var(--bg-glass-float);
+  color: var(--text-primary);
+  font-size: 11px;
+  text-align: end;
+}
+
+.youbike-marker {
+  display: grid;
+  place-items: center;
+  border: 1px solid #fff0c2;
+  border-radius: 50%;
+  background: #fbc65a;
+  color: #152033;
+  font-size: 14px;
+  box-shadow: 0 1px 4px #0009;
+}
+
 .map-ctrl-btn.is-located {
   background: rgba(37, 99, 235, 0.88);
   border-color: #93c5fd;
@@ -1635,7 +1661,8 @@ body[data-basemap="light"] .map-canvas {
   border-radius: var(--radius-md);
   background: rgba(23, 33, 56, 0.78);
   border: 1px solid var(--border-subtle);
-  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
   color: inherit;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
 }
@@ -1644,6 +1671,11 @@ body[data-basemap="light"] .map-canvas {
   background: rgba(33, 48, 82, 0.94);
   border-color: var(--color-origin-light);
   transform: translateY(-1px);
+}
+
+.transit-mode-card:focus-visible {
+  outline: 2px solid #bfdbfe;
+  outline-offset: 2px;
 }
 
 .transit-mode-card.is-active-mode {
@@ -1685,11 +1717,13 @@ body[data-basemap="light"] .map-canvas {
   line-height: 1.35;
 }
 
-.transit-nav-hint {
-  margin-top: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #93c5fd;
+.metro-itinerary {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 24px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 /* 底部 Google Maps 導航按鈕組 */

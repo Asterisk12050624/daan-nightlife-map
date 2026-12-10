@@ -136,9 +136,8 @@
     googleRoutingReady: false,
     activeRouteSource: 'local', // 'google' | 'osrm' | 'local'
     activeRoutingOverride: null, // { source: 'google'|'osrm', modes?, roadKm? }
-    activeRouteLatLngs: null,
     routeRequestSeq: 0,
-    modeGeometrySeq: 0,
+    lastStationRouteRequestAt: 0,
     osrmRouteCache: new Map(),
     osrmAbortCtrl: null,
 
@@ -162,6 +161,9 @@
     markersLayer: null,
     markerMap: new Map(),
     routeLayerGroup: null,
+    youBikeLayer: null,
+    youBikeVisible: false,
+    youBikeRequest: null,
   };
 
   /* ========================================================================
@@ -213,6 +215,8 @@
     dom.basemapLabel = document.getElementById('basemapLabel');
     dom.btnResetView = document.getElementById('btnResetView');
     dom.btnFitBounds = document.getElementById('btnFitBounds');
+    dom.btnYouBike = document.getElementById('btnYouBike');
+    dom.youBikeStatus = document.getElementById('youBikeStatus');
 
     dom.detailSheet = document.getElementById('detailSheet');
     dom.btnCloseDetail = document.getElementById('btnCloseDetail');
@@ -807,8 +811,7 @@
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(o)}&destination=${encodeURIComponent(d)}&travelmode=${validMode}`;
   }
 
-  function findNearestPresetNote(lat, lng) {
-    if (!state.presets.length) return '';
+  function findNearestPreset(lat, lng) {
     let best = null;
     let bestDist = Infinity;
     for (const p of state.presets) {
@@ -818,9 +821,110 @@
         best = p;
       }
     }
-    if (!best || bestDist > 2.5) return '';
-    const cleanName = best.name.replace(/（.*?）|\(.*?\)/g, '');
+    return best ? { station: best, distanceKm: bestDist } : null;
+  }
+
+  function findNearestPresetNote(lat, lng) {
+    const nearest = findNearestPreset(lat, lng);
+    if (!nearest || nearest.distanceKm > 2.5) return '';
+    const { station, distanceKm: bestDist } = nearest;
+    const cleanName = station.name.replace(/（.*?）|\(.*?\)/g, '');
     return bestDist < 0.35 ? `鄰近${cleanName}` : `距${cleanName}約 ${(bestDist * 1.25).toFixed(1)} km`;
+  }
+
+  // 市中心捷運路網，站序參照臺北捷運官方路網圖。座標用於路線示意。
+  const METRO_LINES = [
+    { name: '板南線', color: '#2785df', toward: ['頂埔／亞東醫院', '南港展覽館'], stops: [
+      ['忠孝新生', 25.0423, 121.5329], ['忠孝復興', 25.0416, 121.5438],
+      ['忠孝敦化', 25.0415, 121.5511], ['國父紀念館', 25.0413, 121.5576],
+    ] },
+    { name: '文湖線', color: '#be8952', toward: ['動物園', '南港展覽館'], stops: [
+      ['科技大樓', 25.0261, 121.5435], ['大安', 25.0330, 121.5435],
+      ['忠孝復興', 25.0416, 121.5438], ['南京復興', 25.0520, 121.5440],
+    ] },
+    { name: '淡水信義線', color: '#ef5364', toward: ['淡水／北投', '象山／廣慈奉天宮'], stops: [
+      ['中正紀念堂', 25.0327, 121.5183], ['東門', 25.0338, 121.5287],
+      ['大安森林公園', 25.0334, 121.5348], ['大安', 25.0330, 121.5435],
+      ['信義安和', 25.0333, 121.5535],
+    ] },
+    { name: '中和新蘆線', color: '#ff9f39', toward: ['南勢角', '迴龍／蘆洲'], stops: [
+      ['古亭', 25.0264, 121.5228], ['東門', 25.0338, 121.5287],
+      ['忠孝新生', 25.0423, 121.5329], ['松江南京', 25.0527, 121.5332],
+    ] },
+    { name: '松山新店線', color: '#30b980', toward: ['新店／台電大樓', '松山'], stops: [
+      ['公館', 25.0149, 121.5342], ['台電大樓', 25.0207, 121.5282],
+      ['古亭', 25.0264, 121.5228], ['中正紀念堂', 25.0327, 121.5183],
+      ['小南門', 25.0353, 121.5100], ['西門', 25.0421, 121.5083],
+      ['北門', 25.0499, 121.5100], ['中山', 25.0527, 121.5203],
+      ['松江南京', 25.0527, 121.5332], ['南京復興', 25.0520, 121.5440],
+    ] },
+  ];
+
+  function planMetroTrip(origin, venue) {
+    const stations = new Map(METRO_LINES.flatMap(({ stops }) => stops.map(([name, lat, lng]) =>
+      [name, { name: `${name}站`, lat, lng }]
+    )));
+    const nearest = (point) => [...stations].reduce((best, [name, station]) => {
+      const km = haversineKm(point.lat, point.lng, station.lat, station.lng);
+      return km < best.km ? { name, station, km } : best;
+    }, { km: Infinity });
+    const start = nearest(origin);
+    const end = nearest(venue);
+    const queue = [{ name: start.name, line: null, cost: 0, legs: [] }];
+    const visited = new Set();
+    while (queue.length) {
+      queue.sort((a, b) => a.cost - b.cost);
+      const current = queue.shift();
+      const key = `${current.name}:${current.line?.name || ''}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      if (current.name === end.name) {
+        const segments = [];
+        for (const leg of current.legs) {
+          const previous = segments.at(-1);
+          if (previous?.line === leg.line && previous.direction === leg.direction) {
+            previous.stops.push(leg.to);
+          } else {
+            segments.push({ line: leg.line, direction: leg.direction, stops: [leg.from, leg.to] });
+          }
+        }
+        return { origin, start: start.station, end: end.station, segments, rideMinutes: current.cost };
+      }
+      for (const line of METRO_LINES) {
+        const index = line.stops.findIndex(([name]) => name === current.name);
+        if (index < 0) continue;
+        for (const direction of [-1, 1]) {
+          const neighbor = line.stops[index + direction]?.[0];
+          if (!neighbor) continue;
+          const cost = current.cost + 2 + (current.line && current.line !== line ? 5 : 0);
+          queue.push({ name: neighbor, line, cost, legs: [...current.legs, {
+            line, direction, from: stations.get(current.name), to: stations.get(neighbor),
+          }] });
+        }
+      }
+    }
+    return null;
+  }
+
+  function stationWalkMode(station, venue, route = null, trip = null) {
+    const walk = computeTravelEstimates(station, venue, route).modes.walking;
+    const minutes = Number.isFinite(route?.durationSeconds)
+      ? Math.max(1, Math.round(route.durationSeconds / 60))
+      : walk.minutes;
+    const stationName = station.name.replace(/（.*?）|\(.*?\)/g, '');
+    const entryMinutes = trip?.segments.length
+      ? Math.ceil(haversineKm(trip.origin.lat, trip.origin.lng, trip.start.lat, trip.start.lng) * 1.25 / 4.6 * 60)
+      : 0;
+    const rideMinutes = trip?.segments.length ? trip.rideMinutes + 4 : 0;
+    return {
+      ...walk,
+      icon: '🚇',
+      title: '捷運＋步行',
+      etaText: `約 ${minutes + entryMinutes + rideMinutes} 分鐘`,
+      note: rideMinutes ? `${trip.start.name}上車 · ${stationName}下車` : `${stationName}出站步行 · 同站免搭乘`,
+      exitMinutes: minutes,
+      gmapsUrl: rideMinutes ? buildGoogleMapsDirUrl(trip.origin, venue, 'transit') : walk.gmapsUrl,
+    };
   }
 
   /* ========================================================================
@@ -910,6 +1014,75 @@
     });
 
     state.tileLayer = layer.addTo(state.map);
+  }
+
+  async function toggleYouBikeStations() {
+    if (!state.map) return;
+    const visible = !state.youBikeVisible;
+    state.youBikeVisible = visible;
+    dom.btnYouBike.setAttribute('aria-pressed', String(visible));
+    dom.youBikeStatus.hidden = !visible;
+    if (!visible) {
+      state.youBikeRequest?.abort();
+      state.youBikeRequest = null;
+      if (state.youBikeLayer) state.youBikeLayer.remove();
+      return;
+    }
+
+    dom.youBikeStatus.textContent = '載入 YouBike 站點…';
+    const request = new AbortController();
+    state.youBikeRequest = request;
+    const timeout = window.setTimeout(() => request.abort(), 10000);
+    try {
+      const response = await fetch(
+        'https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json',
+        { signal: request.signal, cache: 'no-cache' }
+      );
+      if (!response.ok) throw new Error(`YouBike HTTP ${response.status}`);
+      const rows = await response.json();
+      if (state.youBikeRequest !== request) return;
+
+      const stations = rows.filter((row) =>
+        row.sarea === '大安區' &&
+        row.latitude && row.longitude &&
+        Number.isFinite(Number(row.latitude)) && Number.isFinite(Number(row.longitude))
+      );
+      if (!stations.length) throw new Error('No YouBike stations in Daan');
+
+      const layer = L.layerGroup();
+      const icon = L.divIcon({
+        className: 'youbike-marker',
+        html: '<span aria-hidden="true">🚲</span>',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -10],
+      });
+      for (const station of stations) {
+        const name = String(station.sna || 'YouBike 站點').replace(/^YouBike2\.0_/, '');
+        const active = String(station.act) !== '0';
+        const available = active
+          ? `可借 ${escapeHtml(String(station.available_rent_bikes ?? '—'))} 輛 · 可還 ${escapeHtml(String(station.available_return_bikes ?? '—'))} 格`
+          : '暫停營運';
+        L.marker([Number(station.latitude), Number(station.longitude)], {
+          icon, title: name, alt: `YouBike ${name}`,
+        }).bindPopup(`
+          <strong>${escapeHtml(name)}</strong><br>
+          ${available}<br>
+          ${escapeHtml(String(station.ar || ''))}<br>
+          <small>更新 ${escapeHtml(String(station.infoTime || station.mday || '—'))}</small>
+        `).addTo(layer);
+      }
+      state.youBikeLayer = layer.addTo(state.map);
+      dom.youBikeStatus.textContent = `大安區 ${stations.length} 個 YouBike 站點`;
+    } catch (_error) {
+      if (state.youBikeRequest !== request) return;
+      state.youBikeVisible = false;
+      dom.btnYouBike.setAttribute('aria-pressed', 'false');
+      dom.youBikeStatus.textContent = 'YouBike 資料暫時無法載入，請再按一次重試。';
+    } finally {
+      window.clearTimeout(timeout);
+      if (state.youBikeRequest === request) state.youBikeRequest = null;
+    }
   }
 
   function initMap() {
@@ -1173,12 +1346,29 @@
     return points;
   }
 
-  function drawRouteOnMap(latlngs, venue, travel) {
+  function drawRouteOnMap(latlngs, venue, travel, isEstimated = false, trip = null) {
     if (!state.map || !state.routeLayerGroup) return;
     state.routeLayerGroup.clearLayers();
 
     const meta = CATEGORY_META[venue.category] || CATEGORY_META.supper;
     const modeObj = travel.modes[state.activeTravelMode] || travel.modes.driving;
+    const station = trip?.end;
+
+    if (trip?.segments.length) {
+      const { origin, start } = trip;
+      L.polyline([[origin.lat, origin.lng], [start.lat, start.lng]], {
+        color: '#4285f4', weight: 4, dashArray: '4 7', interactive: false,
+      }).addTo(state.routeLayerGroup);
+      for (const segment of trip.segments) {
+        L.polyline(segment.stops.map(({ lat, lng }) => [lat, lng]), {
+          color: segment.line.color, weight: 6, interactive: false,
+        }).addTo(state.routeLayerGroup);
+        const boarding = segment.stops[0];
+        L.circleMarker([boarding.lat, boarding.lng], {
+          radius: 6, color: '#fff', fillColor: segment.line.color, fillOpacity: 1,
+        }).bindTooltip(escapeHtml(boarding.name)).addTo(state.routeLayerGroup);
+      }
+    }
 
     // 外層深色護邊
     L.polyline(latlngs, {
@@ -1189,13 +1379,13 @@
       lineJoin: 'round',
     }).addTo(state.routeLayerGroup);
 
-    // 內層發光主路線（Google 實時路徑採青綠霓虹光感，OSRM／本地估算採定位藍）
-    const routeColor = state.activeRouteSource === 'google' ? '#34d399' : '#60a5fa';
+    // 藍色主路線，估算路線以虛線區分
+    const routeColor = '#4285f4';
     L.polyline(latlngs, {
       color: routeColor,
       weight: 4.5,
       opacity: 0.95,
-      dashArray: state.activeTravelMode === 'walking' ? '6 9' : null,
+      dashArray: isEstimated || Boolean(trip) || state.activeTravelMode === 'walking' ? '6 9' : null,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(state.routeLayerGroup);
@@ -1210,6 +1400,17 @@
       interactive: false,
     }).addTo(state.routeLayerGroup);
 
+    if (station) {
+      L.circleMarker([station.lat, station.lng], {
+        radius: 7,
+        color: '#ffffff',
+        fillColor: routeColor,
+        fillOpacity: 1,
+      })
+        .bindTooltip(escapeHtml(station.name), { permanent: true, direction: 'top' })
+        .addTo(state.routeLayerGroup);
+    }
+
     // 路線中點距離與預計時間標籤
     const midIdx = Math.floor(latlngs.length / 2);
     const midPoint = latlngs[midIdx] || [(state.origin.lat + venue.lat) / 2, (state.origin.lng + venue.lng) / 2];
@@ -1223,9 +1424,9 @@
       iconAnchor: [80, 14],
       html: `
         <div class="route-eta-pill" style="border-color:${routeColor};">
-          <span>${modeObj.icon} ${escapeHtml(modeObj.etaText)}</span>
+          <span>${trip ? `🚶 出站 ${modeObj.exitMinutes} 分` : `${modeObj.icon} ${escapeHtml(modeObj.etaText)}`}</span>
           <span style="opacity:0.5;">|</span>
-          <span>${escapeHtml(modeDistText)}</span>
+          <span>${isEstimated ? '估算 · ' : ''}${escapeHtml(modeDistText)}</span>
         </div>
       `,
     });
@@ -1240,22 +1441,30 @@
   /**
    * 非同步嘗試抓取 OSRM 公開道路幾何路線，失敗或離線時零報錯維持本地路線
    */
-  async function fetchOsrmRouteIfAvailable(origin, venue) {
+  async function fetchOsrmRouteIfAvailable(origin, venue, mode, stationWalk = false) {
     if (state.osrmAbortCtrl) {
       state.osrmAbortCtrl.abort();
       state.osrmAbortCtrl = null;
     }
 
+    if (mode === 'transit') return null;
+
     const osrmProfile =
-      state.activeTravelMode === 'walking'
+      mode === 'walking'
         ? 'foot'
-        : state.activeTravelMode === 'bicycling'
+        : mode === 'bicycling'
         ? 'bike'
         : 'driving';
 
-    const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${venue.lat.toFixed(4)},${venue.lng.toFixed(4)}:${osrmProfile}`;
+    const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${venue.lat.toFixed(4)},${venue.lng.toFixed(4)}:${stationWalk ? 'station-foot' : osrmProfile}`;
     if (state.osrmRouteCache.has(cacheKey)) {
       return state.osrmRouteCache.get(cacheKey);
+    }
+
+    if (stationWalk) {
+      const now = Date.now();
+      if (now - state.lastStationRouteRequestAt < 1000) return null;
+      state.lastStationRouteRequestAt = now;
     }
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -1263,7 +1472,10 @@
     const timer = controller ? window.setTimeout(() => controller.abort(), 2400) : null;
 
     try {
-      const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${origin.lng},${origin.lat};${venue.lng},${venue.lat}?overview=full&geometries=geojson`;
+      const baseUrl = stationWalk
+        ? 'https://routing.openstreetmap.de/routed-foot/route/v1/driving'
+        : `https://router.project-osrm.org/route/v1/${osrmProfile}`;
+      const url = `${baseUrl}/${origin.lng},${origin.lat};${venue.lng},${venue.lat}?overview=full&geometries=geojson`;
       const fetchOpts = controller ? { signal: controller.signal } : {};
       const res = await window.fetch(url, fetchOpts);
       if (timer !== null) window.clearTimeout(timer);
@@ -1275,7 +1487,7 @@
 
       const latlngs = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const roadKm = Number(route.distance) / 1000;
-      const result = { latlngs, roadKm };
+      const result = { latlngs, roadKm, durationSeconds: route.duration };
       state.osrmRouteCache.set(cacheKey, result);
       return result;
     } catch (_err) {
@@ -1508,12 +1720,19 @@
         ? evaluateVenueOpenState(venue, evalHour)
         : { isOpen: true, isClosingSoon: false, badgeText: venue.is24Hours ? '24H 營業中' : '深夜營業' };
 
+    const metroTrip = planMetroTrip(state.origin, venue);
+    const isStationWalk = state.activeTravelMode === 'transit' && Boolean(metroTrip);
     const travel = computeTravelEstimates(
       state.origin,
       venue,
-      state.activeRoutingOverride,
+      isStationWalk ? null : state.activeRoutingOverride,
       state.batchTravelMap.get(venue.id) || null
     );
+    if (metroTrip) {
+      travel.modes.transit = stationWalkMode(
+        metroTrip.end, venue, isStationWalk ? state.activeRoutingOverride : null, metroTrip
+      );
+    }
     const activeModeObj = travel.modes[state.activeTravelMode] || travel.modes.driving;
     const statusClass = !openState.isOpen
       ? 'status-pill--closed'
@@ -1570,33 +1789,33 @@
 
         const transitLinesHtml =
           modeKey === 'transit' && Array.isArray(m.lines) && m.lines.length > 0
-            ? `<div class="transit-lines-row">${m.lines
+            ? `<span class="transit-lines-row">${m.lines
                 .slice(0, 4)
                 .map((line) => `<span class="transit-line-chip">🚏 ${escapeHtml(line)}</span>`)
-                .join('')}</div>`
+                .join('')}</span>`
             : '';
 
         return `
-          <a
-            href="${escapeHtml(m.gmapsUrl)}"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             class="transit-mode-card ${extraClass}"
             data-travel-mode="${modeKey}"
-            title="點擊開啟 Google Maps（${escapeHtml(m.title)}路線規劃）"
+            aria-pressed="${isActive}"
           >
-            <div class="transit-top-line">
+            <span class="transit-top-line">
               <span class="transit-mode-name">${m.icon} ${escapeHtml(m.title)}${trafficPillHtml}</span>
               <span class="transit-eta-value">${escapeHtml(m.etaText)}</span>
-            </div>
+            </span>
             <span class="transit-sub-note">${escapeHtml(m.note)}</span>
             ${transitLinesHtml}
-            <span class="transit-nav-hint">Google Maps 路線 ↗</span>
-          </a>
+          </button>
         `;
       })
       .join('');
 
+    const focusedMode = dom.detailContent.contains(document.activeElement)
+      ? document.activeElement.dataset.travelMode
+      : null;
     dom.detailContent.innerHTML = `
       <div class="detail-header">
         <div class="venue-cat-row">
@@ -1631,7 +1850,7 @@
       ${tagsHtml ? `<div class="venue-tags-row">${tagsHtml}</div>` : ''}
 
       <div class="transit-section-header">
-        <h3 class="transit-section-title">🚀 從「${escapeHtml(state.origin.name)}」出發耗時比較</h3>
+        <h3 class="transit-section-title">${isStationWalk ? '捷運搭乘與步行路線' : `從「${escapeHtml(state.origin.name)}」出發`}</h3>
         <span class="route-source-badge ${sourceBadgeMeta.cls}">
           ${sourceBadgeMeta.label} · ${escapeHtml(activeDistText)}
         </span>
@@ -1642,6 +1861,23 @@
       <div class="transit-grid">
         ${modeCardsHtml}
       </div>
+      ${isStationWalk ? `
+        <ol class="metro-itinerary" aria-label="捷運搭乘步驟">
+          ${metroTrip.segments.length ? `<li>從起點前往 <strong>${escapeHtml(metroTrip.start.name)}</strong>（地圖上為步行示意）</li>` : ''}
+          ${metroTrip.segments.map((segment, index) => `
+            <li><strong style="color:${segment.line.color}">${escapeHtml(segment.line.name)}</strong>
+              往 ${escapeHtml(segment.line.toward[segment.direction > 0 ? 1 : 0])}方向。
+              在 ${escapeHtml(segment.stops[0].name)}${index ? '轉乘' : '上車'}，
+              搭 ${segment.stops.length - 1} 站到 ${escapeHtml(segment.stops.at(-1).name)}。
+            </li>`).join('')}
+          <li>從 <strong>${escapeHtml(metroTrip.end.name)}</strong> 出站，
+            步行約 ${activeModeObj.exitMinutes} 分鐘到店家。</li>
+        </ol>
+        <p class="transit-sub-note">市中心路網示意 · 時間含估算候車與轉乘，請確認末班車。</p>
+      ` : ''}
+      ${isStationWalk && state.activeRouteSource === 'osrm'
+        ? '<p class="transit-sub-note">步行路線由 <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> 提供，地圖資料 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 貢獻者</a> · <a href="https://www.openstreetmap.org/fixthemap">回報地圖問題</a></p>'
+        : ''}
 
       <div class="detail-cta-row">
         <a
@@ -1665,6 +1901,9 @@
     `;
 
     dom.detailSheet.hidden = false;
+    if (focusedMode) {
+      dom.detailContent.querySelector(`[data-travel-mode="${focusedMode}"]`)?.focus({ preventScroll: true });
+    }
   }
 
   async function updateSelectedRouteAndSheet(options = { flyMap: false }) {
@@ -1679,6 +1918,9 @@
     const venueId = venue.id;
     const originSnapshot = { ...state.origin };
     const modeSnapshot = state.activeTravelMode;
+    const trip = modeSnapshot === 'transit' ? planMetroTrip(originSnapshot, venue) : null;
+    const station = trip?.end;
+    const routeOrigin = station || originSnapshot;
     const depOpts = getDepartureOptions();
 
     state.activeRouteSource = 'local';
@@ -1691,15 +1933,19 @@
       null,
       state.batchTravelMap.get(venueId) || null
     );
-    const fallbackLatLngs = buildLocalFallbackLatLngs(originSnapshot, venue);
-    state.activeRouteLatLngs = fallbackLatLngs;
-    drawRouteOnMap(fallbackLatLngs, venue, initialTravel);
+    if (station) initialTravel.modes.transit = stationWalkMode(station, venue, null, trip);
+    const fallbackLatLngs = buildLocalFallbackLatLngs(routeOrigin, venue);
+    drawRouteOnMap(fallbackLatLngs, venue, initialTravel, true, trip);
     renderDetailSheet();
 
     if (options.flyMap && state.map) {
       const bounds = L.latLngBounds([
-        [originSnapshot.lat, originSnapshot.lng],
+        [routeOrigin.lat, routeOrigin.lng],
         [venue.lat, venue.lng],
+        ...(trip?.segments.length ? [
+          [originSnapshot.lat, originSnapshot.lng],
+          ...trip.segments.flatMap(({ stops }) => stops.map(({ lat, lng }) => [lat, lng])),
+        ] : []),
       ]);
       const isDesktop = window.innerWidth > 960;
       state.map.flyToBounds(bounds, {
@@ -1708,6 +1954,18 @@
         maxZoom: 16,
         duration: 0.65,
       });
+    }
+
+    if (station) {
+      const route = await fetchOsrmRouteIfAvailable(station, venue, 'walking', true);
+      if (!route || reqSeq !== state.routeRequestSeq || state.selectedVenueId !== venueId) return;
+
+      state.activeRouteSource = 'osrm';
+      state.activeRoutingOverride = { ...route, source: 'osrm' };
+      initialTravel.modes.transit = stationWalkMode(station, venue, state.activeRoutingOverride, trip);
+      drawRouteOnMap(route.latlngs, venue, initialTravel, false, trip);
+      renderDetailSheet();
+      return;
     }
 
     // 2. 第一層升級：若 window.DaanRouting 已啟用，並行查詢 Google 四模式真實時間與路線幾何
@@ -1728,21 +1986,19 @@
 
           const hasGoogleGeom = Array.isArray(googleGeom) && googleGeom.length >= 2;
           const immediateLatLngs = hasGoogleGeom ? googleGeom : fallbackLatLngs;
-          state.activeRouteLatLngs = immediateLatLngs;
 
           const googleTravel = computeTravelEstimates(originSnapshot, venue, travelRes);
-          drawRouteOnMap(immediateLatLngs, venue, googleTravel);
+          drawRouteOnMap(immediateLatLngs, venue, googleTravel, !hasGoogleGeom);
           renderDetailSheet();
 
           // 若 Google 時間成功但該模式未回傳幾何（如無大眾運輸班次），背景靜默嘗試以 OSRM 補齊道路折線，不阻塞時間卡渲染
           if (!hasGoogleGeom) {
-            const osrmGeomFallback = await fetchOsrmRouteIfAvailable(originSnapshot, venue);
+            const osrmGeomFallback = await fetchOsrmRouteIfAvailable(originSnapshot, venue, modeSnapshot);
             if (
               osrmGeomFallback &&
               reqSeq === state.routeRequestSeq &&
               state.selectedVenueId === venueId
             ) {
-              state.activeRouteLatLngs = osrmGeomFallback.latlngs;
               drawRouteOnMap(osrmGeomFallback.latlngs, venue, googleTravel);
             }
           }
@@ -1757,7 +2013,7 @@
     }
 
     // 3. 第二層降級：無 Key、未啟用或 Google 回傳 fallback 時，使用既有 OSRM 實時路網（失敗則維持第三層本地估算）
-    const osrmResult = await fetchOsrmRouteIfAvailable(originSnapshot, venue);
+    const osrmResult = await fetchOsrmRouteIfAvailable(originSnapshot, venue, modeSnapshot);
     if (reqSeq !== state.routeRequestSeq || state.selectedVenueId !== venueId) {
       return;
     }
@@ -1765,104 +2021,9 @@
     if (osrmResult) {
       state.activeRouteSource = 'osrm';
       state.activeRoutingOverride = { source: 'osrm', roadKm: osrmResult.roadKm };
-      state.activeRouteLatLngs = osrmResult.latlngs;
       const osrmTravel = computeTravelEstimates(originSnapshot, venue, state.activeRoutingOverride);
       drawRouteOnMap(osrmResult.latlngs, venue, osrmTravel);
       renderDetailSheet();
-    }
-  }
-
-  /**
-   * 切換詳情卡 4 種交通方式預覽時，同步切換對應模式路線幾何與地圖中點時間膠囊
-   */
-  async function handleModePreviewSwitch(mode) {
-    const venue = state.venues.find((v) => v.id === state.selectedVenueId);
-    if (!venue) return;
-
-    state.activeTravelMode = mode;
-    const geomSeq = ++state.modeGeometrySeq;
-    const venueId = venue.id;
-    const originSnapshot = { ...state.origin };
-    const depOpts = getDepartureOptions();
-
-    // 立即更新卡片高亮、主導航按鈕與地圖路線標籤（零延遲）
-    const currentTravel = computeTravelEstimates(
-      originSnapshot,
-      venue,
-      state.activeRoutingOverride,
-      state.batchTravelMap.get(venueId) || null
-    );
-    const mObj = currentTravel.modes[mode] || currentTravel.modes.driving;
-
-    if (dom.detailContent) {
-      dom.detailContent.querySelectorAll('.transit-mode-card').forEach((el) => {
-        el.classList.toggle('is-active-mode', el.getAttribute('data-travel-mode') === mode);
-      });
-      const primaryBtn = document.getElementById('btnPrimaryDirections');
-      if (primaryBtn && mObj) {
-        primaryBtn.href = mObj.gmapsUrl;
-        primaryBtn.innerHTML = `<span>🧭 開啟 Google Maps 導航（${mObj.icon}）</span>`;
-      }
-      const badgeEl = dom.detailContent.querySelector('.route-source-badge');
-      if (badgeEl && mObj) {
-        const prefix =
-          state.activeRouteSource === 'google'
-            ? '⚡ Google 實時路況'
-            : state.activeRouteSource === 'osrm'
-            ? '🗺️ OSRM 實時路網'
-            : '📐 本地估算';
-        const dText = Number.isFinite(mObj.distanceKm)
-          ? formatRoadKmText(mObj.distanceKm)
-          : currentTravel.roadKmText;
-        badgeEl.textContent = `${prefix} · ${dText}`;
-      }
-    }
-
-    const immediateLatLngs = state.activeRouteLatLngs || buildLocalFallbackLatLngs(originSnapshot, venue);
-    drawRouteOnMap(immediateLatLngs, venue, currentTravel);
-
-    // 若啟用 Google，抓取對應 mode 的真實路線幾何；否則嘗試 OSRM 對應 profile
-    if (isGoogleRoutingReady()) {
-      try {
-        const modeGeom = await window.DaanRouting.getRouteGeometry(originSnapshot, venue, mode, depOpts);
-        if (
-          geomSeq !== state.modeGeometrySeq ||
-          state.selectedVenueId !== venueId ||
-          state.activeTravelMode !== mode
-        ) {
-          return;
-        }
-        if (Array.isArray(modeGeom) && modeGeom.length >= 2) {
-          state.activeRouteLatLngs = modeGeom;
-          const refreshedTravel = computeTravelEstimates(
-            originSnapshot,
-            venue,
-            state.activeRoutingOverride,
-            state.batchTravelMap.get(venueId) || null
-          );
-          drawRouteOnMap(modeGeom, venue, refreshedTravel);
-        }
-      } catch (_err) {
-        // 靜默維持既有路線
-      }
-      return;
-    }
-
-    // 未啟用 Google 時，同步嘗試 OSRM 對應 profile（已有快取時立即生效）
-    const osrmModeResult = await fetchOsrmRouteIfAvailable(originSnapshot, venue);
-    if (
-      geomSeq !== state.modeGeometrySeq ||
-      state.selectedVenueId !== venueId ||
-      state.activeTravelMode !== mode
-    ) {
-      return;
-    }
-    if (osrmModeResult) {
-      state.activeRouteSource = 'osrm';
-      state.activeRoutingOverride = { source: 'osrm', roadKm: osrmModeResult.roadKm };
-      state.activeRouteLatLngs = osrmModeResult.latlngs;
-      const osrmTravel = computeTravelEstimates(originSnapshot, venue, state.activeRoutingOverride);
-      drawRouteOnMap(osrmModeResult.latlngs, venue, osrmTravel);
     }
   }
 
@@ -2024,10 +2185,8 @@
   function closeDetailSheet() {
     state.selectedVenueId = null;
     state.routeRequestSeq += 1;
-    state.modeGeometrySeq += 1;
     state.activeRouteSource = 'local';
     state.activeRoutingOverride = null;
-    state.activeRouteLatLngs = null;
     if (dom.detailSheet) dom.detailSheet.hidden = true;
     if (state.routeLayerGroup) state.routeLayerGroup.clearLayers();
     if (dom.venueListContainer) {
@@ -2757,18 +2916,15 @@
       dom.btnCloseDetail.addEventListener('click', closeDetailSheet);
     }
     if (dom.detailContent) {
-      // 滑鼠移入、聚焦或點擊某個交通卡片時同步切換預覽模式並更新該模式之 Google/OSRM 路線幾何
-      const syncPreviewMode = (e) => {
+      dom.detailContent.addEventListener('click', (e) => {
         const modeCard = e.target.closest('.transit-mode-card');
         if (!modeCard) return;
         const mode = modeCard.getAttribute('data-travel-mode');
         if (mode && mode !== state.activeTravelMode) {
-          handleModePreviewSwitch(mode);
+          state.activeTravelMode = mode;
+          updateSelectedRouteAndSheet({ flyMap: true });
         }
-      };
-      dom.detailContent.addEventListener('mouseenter', syncPreviewMode, true);
-      dom.detailContent.addEventListener('focusin', syncPreviewMode);
-      dom.detailContent.addEventListener('click', syncPreviewMode);
+      });
     }
 
     // 9. 地圖控制按鈕（我的位置、深夜暗色／街道明亮、大安核心視角、總覽標記）
@@ -2829,6 +2985,9 @@
           duration: 0.65,
         });
       });
+    }
+    if (dom.btnYouBike) {
+      dom.btnYouBike.addEventListener('click', toggleYouBikeStations);
     }
 
     // 離開頁面時自動清理 watchPosition，避免持續耗電
