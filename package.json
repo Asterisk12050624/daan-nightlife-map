@@ -1,0 +1,25 @@
+{
+  "name": "daan-nightlife-map",
+  "version": "2.0.0",
+  "private": true,
+  "description": "台北大安・深夜享樂地圖 (Daan After-Hours Map) — Next.js App Router 版，整合 21:00–04:00 宵夜／酒吧／KTV 探索、四種交通工具耗時引擎與 Consent-First 後端即時定位存取權控制。",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.16",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}
