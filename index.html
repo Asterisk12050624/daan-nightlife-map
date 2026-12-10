@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#0B1020" />
+  <title>台北大安・深夜享樂地圖｜Daan After-Hours Map (21:00–04:00)</title>
+  <meta name="description" content="探索台北市大安區 21:00 至凌晨 04:00 的宵夜、酒吧與 KTV 深夜地圖，即時計算步行、YouBike、計程車與大眾運輸抵達時間。" />
+
+  <!-- Google Fonts: Plus Jakarta Sans + Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet 1.9.4 CSS -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-mobile-view="split">
+  <div class="app-shell">
+    <!-- 左側主控與探索清單面板 (Google Maps 深夜玻璃質感側欄) -->
+    <aside class="sidebar-panel" id="sidebarPanel" aria-label="探索篩選與場所清單">
+      <!-- 品牌標題列 -->
+      <header class="brand-header">
+        <div class="brand-title-group">
+          <span class="brand-kicker">TAIPEI DAAN · AFTER HOURS 21:00–04:00</span>
+          <h1 class="brand-title">台北大安・深夜享樂地圖</h1>
+        </div>
+        <div class="live-clock-pill" id="liveClockPill" title="目前台北時間">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveClockText">--:--</span>
+        </div>
+      </header>
+
+      <!-- 出發點定位與切換區 -->
+      <section class="origin-box" aria-label="出發起點設定">
+        <div class="origin-current-row">
+          <div class="origin-pin-badge" aria-hidden="true">
+            <span class="origin-pulse-dot"></span>
+          </div>
+          <div class="origin-info">
+            <span class="origin-label">目前出發起點</span>
+            <strong class="origin-name" id="currentOriginName">捷運忠孝復興站</strong>
+          </div>
+          <span class="origin-coords" id="currentOriginCoords">25.0416, 121.5438</span>
+        </div>
+
+        <div class="origin-actions-row">
+          <button type="button" class="btn-origin-action" id="btnLocateMe" title="使用瀏覽器 GPS 取得目前位置">
+            <span aria-hidden="true">📍</span>
+            <span id="btnLocateMeLabel">使用目前位置</span>
+          </button>
+          <button type="button" class="btn-origin-action" id="btnPickOnMap" aria-pressed="false" title="點擊地圖任意位置設定自訂起點">
+            <span aria-hidden="true">📌</span>
+            <span id="btnPickOnMapLabel">地圖自訂起點</span>
+          </button>
+        </div>
+
+        <div class="origin-preset-row">
+          <label for="presetOriginSelect" class="sr-only">快速切換大安區捷運站預設起點</label>
+          <div class="select-wrapper">
+            <span class="select-prefix" aria-hidden="true">🚇 起點快選：</span>
+            <select id="presetOriginSelect" class="preset-select" aria-label="快速切換大安區預設起點">
+              <option value="">載入預設起點中…</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 定位狀態與權限降級友善提示 -->
+        <p class="origin-status-msg" id="originStatusMsg" role="status" aria-live="polite" hidden></p>
+      </section>
+
+      <!-- 搜尋與分類篩選區 -->
+      <search class="filter-controls" aria-label="搜尋與篩選深夜場所">
+        <div class="search-input-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="搜尋店名、商圈（東區/通化/師大）、調酒、清粥…"
+            autocomplete="off"
+            aria-label="關鍵字搜尋店名、區域、子分類或標籤"
+          />
+          <button type="button" class="btn-clear-search" id="btnClearSearch" aria-label="清除搜尋關鍵字" hidden>✕</button>
+        </div>
+
+        <!-- 四大分類膠囊 -->
+        <div class="category-pills" id="categoryPills" role="tablist" aria-label="場所分類篩選">
+          <button type="button" class="cat-pill is-active" data-category="all" role="tab" aria-selected="true">
+            <span>全部</span>
+            <span class="cat-count" id="countAll">0</span>
+          </button>
+          <button type="button" class="cat-pill cat-supper" data-category="supper" role="tab" aria-selected="false">
+            <span>🍜 宵夜</span>
+            <span class="cat-count" id="countSupper">0</span>
+          </button>
+          <button type="button" class="cat-pill cat-bar" data-category="bar" role="tab" aria-selected="false">
+            <span>🍸 酒吧</span>
+            <span class="cat-count" id="countBar">0</span>
+          </button>
+          <button type="button" class="cat-pill cat-ktv" data-category="ktv" role="tab" aria-selected="false">
+            <span>🎤 KTV</span>
+            <span class="cat-count" id="countKtv">0</span>
+          </button>
+        </div>
+
+        <!-- 21:00 – 04:00 深夜時間軸控制器 -->
+        <div class="time-filter-card" id="timeFilterCard">
+          <div class="time-card-header">
+            <div class="time-title-wrap">
+              <span class="time-icon" aria-hidden="true">🕘</span>
+              <span class="time-title">深夜營業時段</span>
+              <strong class="time-current-badge" id="timeCurrentBadge">任意時段</strong>
+            </div>
+            <div class="time-mode-btns">
+              <button type="button" class="btn-time-chip is-active" id="btnAnyTime" title="顯示 21:00–04:00 所有深夜場所">
+                任意時段
+              </button>
+              <button type="button" class="btn-time-chip" id="btnNowTime" title="切換至深夜指定時間篩選">
+                指定時刻
+              </button>
+            </div>
+          </div>
+
+          <div class="time-slider-wrap" id="timeSliderWrap">
+            <input
+              type="range"
+              id="timeRangeInput"
+              class="time-range-input"
+              min="21"
+              max="28"
+              step="1"
+              value="23"
+              aria-label="選擇深夜時段（21:00 至 04:00）"
+            />
+            <div class="time-ticks" id="timeTicks" role="group" aria-label="快速選擇整點時刻">
+              <button type="button" class="time-tick" data-hour="21">21:00</button>
+              <button type="button" class="time-tick" data-hour="22">22:00</button>
+              <button type="button" class="time-tick" data-hour="23">23:00</button>
+              <button type="button" class="time-tick" data-hour="24">00:00</button>
+              <button type="button" class="time-tick" data-hour="25">01:00</button>
+              <button type="button" class="time-tick" data-hour="26">02:00</button>
+              <button type="button" class="time-tick" data-hour="27">03:00</button>
+              <button type="button" class="time-tick" data-hour="28">04:00</button>
+            </div>
+          </div>
+
+          <div class="time-transit-notice" id="sidebarMrtNotice" hidden>
+            <span aria-hidden="true">🚇</span>
+            <span>午夜 00:00 後台北捷運多數班次已收班，建議改搭計程車、深夜公車或 YouBike。</span>
+          </div>
+        </div>
+      </search>
+
+      <!-- 結果統計與排序切換列 -->
+      <div class="list-toolbar">
+        <div class="result-summary">
+          共找到 <strong id="resultCountNum">0</strong> 間深夜好去處
+        </div>
+        <div class="sort-control">
+          <label for="sortSelect" class="sort-label">排序</label>
+          <select id="sortSelect" class="sort-select" aria-label="場所清單排序方式">
+            <option value="distance">距離最近</option>
+            <option value="rating">評分最高</option>
+            <option value="late">營業最晚</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Google 實時交通批次同步列（僅於偵測到有效 Google API Key 時顯示，配額友善） -->
+      <div class="google-sync-bar" id="googleSyncBar" hidden>
+        <span class="google-sync-status" id="googleSyncStatus">
+          <i class="google-live-dot" aria-hidden="true"></i>
+          Google 實時路況就緒
+        </span>
+        <button type="button" class="btn-google-sync" id="btnSyncGoogleBatch" title="批次取得目前起點至各場所的 Google 真實交通時間">
+          ✨ 同步 Google 真實時間
+        </button>
+      </div>
+
+      <!-- 場所卡片捲動清單 -->
+      <div class="venue-list-container" id="venueListContainer" role="list" aria-label="深夜場所清單">
+        <div class="loading-state" id="initialLoadingState">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>正在載入大安區深夜享樂清單…</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 右側全螢幕互動地圖區 -->
+    <main class="map-stage" aria-label="大安區深夜互動地圖">
+      <div id="nightlifeMap" class="map-canvas"></div>
+
+      <!-- 點擊地圖自訂起點提示橫幅 -->
+      <div class="map-pick-banner" id="mapPickBanner" role="status" aria-live="polite" hidden>
+        <span class="pick-banner-dot" aria-hidden="true"></span>
+        <span>請直接點擊地圖上任意位置設定出發起點，系統將即時重算所有交通耗時</span>
+        <button type="button" class="btn-cancel-pick" id="btnCancelPick">取消 (Esc)</button>
+      </div>
+
+      <!-- 右上角浮動地圖工具列（我的位置 / 底圖切換 / 重置視角 / 總覽） -->
+      <div class="map-top-controls">
+        <button type="button" class="map-ctrl-btn" id="btnFocusMyLocation" title="飛至我的目前位置（若尚未定位將立即定位）">
+          <span aria-hidden="true">📍</span>
+          <span>我的位置</span>
+        </button>
+        <button type="button" class="map-ctrl-btn" id="btnToggleBasemap" title="切換深夜暗色與街道明亮底圖">
+          <span id="basemapIcon" aria-hidden="true">☀️</span>
+          <span id="basemapLabel">街道明亮</span>
+        </button>
+        <button type="button" class="map-ctrl-btn" id="btnResetView" title="回到大安區預設中心視角">
+          <span aria-hidden="true">🎯</span>
+          <span>大安核心</span>
+        </button>
+        <button type="button" class="map-ctrl-btn" id="btnFitBounds" title="縮放地圖以顯示目前所有篩選場所">
+          <span aria-hidden="true">🗺️</span>
+          <span>總覽標記</span>
+        </button>
+      </div>
+
+      <!-- 地圖分類與交通圖例膠囊 -->
+      <div class="map-legend-pill" aria-label="地圖標記圖例">
+        <span class="legend-item"><i class="legend-dot dot-origin"></i>起點</span>
+        <span class="legend-item"><i class="legend-dot dot-supper"></i>宵夜</span>
+        <span class="legend-item"><i class="legend-dot dot-bar"></i>酒吧</span>
+        <span class="legend-item"><i class="legend-dot dot-ktv"></i>KTV</span>
+      </div>
+
+      <!-- 浮動場所詳情與 4 種交通方式到達時間比較卡片 -->
+      <section
+        class="detail-sheet"
+        id="detailSheet"
+        aria-label="場所詳細資訊與交通時間比較"
+        hidden
+      >
+        <div class="detail-drag-handle" id="detailDragHandle" aria-hidden="true"></div>
+        <button type="button" class="btn-close-detail" id="btnCloseDetail" aria-label="關閉場所詳情">✕</button>
+
+        <div class="detail-content" id="detailContent">
+          <!-- 由 app.js 動態渲染選中場所與 4 種交通工具比較 -->
+        </div>
+      </section>
+    </main>
+
+    <!-- 手機版底部檢視切換浮動膠囊 (RWD <= 960px 顯示) -->
+    <nav class="mobile-view-switcher" aria-label="切換手機版檢視模式">
+      <button type="button" class="mobile-switch-btn is-active" data-view="split">
+        <span aria-hidden="true">🌗</span>
+        <span>雙欄預覽</span>
+      </button>
+      <button type="button" class="mobile-switch-btn" data-view="map">
+        <span aria-hidden="true">🗺️</span>
+        <span>全幅地圖</span>
+      </button>
+      <button type="button" class="mobile-switch-btn" data-view="list">
+        <span aria-hidden="true">📋</span>
+        <span>場所清單 (<span id="mobileCountBadge">0</span>)</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 開啟網站時主動徵詢裝置定位同意彈窗（原生語意化 dialog） -->
+  <dialog
+    class="geo-consent-dialog"
+    id="geoConsentDialog"
+    aria-labelledby="geoConsentTitle"
+    aria-describedby="geoConsentDesc"
+  >
+    <div class="geo-consent-card">
+      <div class="geo-consent-icon-wrap" aria-hidden="true">
+        <span class="geo-consent-ring"></span>
+        <span class="geo-consent-core">📍</span>
+      </div>
+
+      <span class="geo-consent-kicker">DEVICE LOCATION · 定位授權徵詢</span>
+      <h2 class="geo-consent-title" id="geoConsentTitle">使用您的裝置位置規劃深夜動線？</h2>
+      <p class="geo-consent-desc" id="geoConsentDesc">
+        開啟裝置定位後，地圖會自動以您的目前位置為起點，即時計算前往大安區宵夜、酒吧與 KTV 的步行、YouBike、計程車與大眾運輸時間；座標僅在本機瀏覽器運算，不會上傳儲存。
+      </p>
+
+      <div class="geo-consent-features" aria-hidden="true">
+        <span class="geo-feature-pill">🚶 步行步數</span>
+        <span class="geo-feature-pill">🚲 YouBike</span>
+        <span class="geo-feature-pill">🛵 深夜車資</span>
+        <span class="geo-feature-pill">🚇 捷運末班提醒</span>
+      </div>
+
+      <p class="geo-consent-hint" id="geoConsentContextHint" hidden></p>
+
+      <div class="geo-consent-actions">
+        <button type="button" class="btn-geo-accept" id="btnGeoConsentAccept" autofocus>
+          📍 同意並使用我的位置
+        </button>
+        <button type="button" class="btn-geo-decline" id="btnGeoConsentDecline">
+          暫不使用（先用捷運忠孝復興站）
+        </button>
+      </div>
+
+      <p class="geo-consent-footnote">
+        按 <kbd>Esc</kbd> 或點選暫不使用皆可立即瀏覽，之後隨時可於左側「使用目前位置」重新開啟。
+      </p>
+    </div>
+  </dialog>
+
+  <!-- Toast 浮動提示 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Leaflet 1.9.4 JS -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- 資料層（由執行者 A 產出，載入 window.DAAN_VENUES 與 window.DAAN_PRESET_ORIGINS） -->
+  <script src="./data/venues.js"></script>
+
+  <!-- Google Maps Platform 交通時間服務層（無 api/config.js 時靜默降級回本地估算與 OSRM） -->
+  <script src="./api/config.example.js"></script>
+  <script src="./api/config.js" onerror="void 0"></script>
+  <script src="./api/routing-service.js"></script>
+
+  <!-- 應用邏輯與多交通方式到達時間引擎 -->
+  <script src="./app.js"></script>
+</body>
+</html>
