@@ -42,8 +42,11 @@ import {
   haversineKm,
   isWithinTaiwanBounds,
   matchesVenueKeyword,
+  planMetroTrip,
+  stationWalkMode,
   type ActiveOrigin,
   type BasemapMode,
+  type MetroTripPlan,
   type OsrmRouteResult,
   type RouteDataSource,
   type RoutingOverride,
@@ -52,6 +55,7 @@ import {
   type TravelEstimateResult,
   type TravelMode,
   type VenueOpenState,
+  type YouBikeApiResponse,
 } from '../lib/travel';
 
 type MobileViewMode = 'split' | 'map' | 'list';
@@ -119,13 +123,15 @@ export default function NightlifeMapClient() {
   const [selectedHour, setSelectedHour] = useState<number>(23);
   const [sortBy, setSortBy] = useState<SortMode>('distance');
 
-  // 選中場所、路線與視角控制
+  // 選中場所、路線、YouBike 圖層與視角控制
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(null);
   const [activeTravelMode, setActiveTravelMode] = useState<TravelMode>('driving');
   const [activeRouteSource, setActiveRouteSource] = useState<RouteDataSource>('local');
   const [activeRoutingOverride, setActiveRoutingOverride] = useState<RoutingOverride | null>(null);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('dark');
   const [mobileView, setMobileView] = useState<MobileViewMode>('split');
+  const [youBikeVisible, setYouBikeVisible] = useState<boolean>(false);
+  const [youBikeStatusText, setYouBikeStatusText] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   /* ========================================================================
@@ -143,6 +149,10 @@ export default function NightlifeMapClient() {
   const originCircleRef = useRef<L.Circle | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const youBikeLayerRef = useRef<L.LayerGroup | null>(null);
+  const youBikeAbortRef = useRef<AbortController | null>(null);
+  const youBikeVisibleRef = useRef<boolean>(false);
+  youBikeVisibleRef.current = youBikeVisible;
   const consentDialogRef = useRef<HTMLDialogElement | null>(null);
 
   const originRef = useRef<ActiveOrigin>(origin);
@@ -816,17 +826,44 @@ export default function NightlifeMapClient() {
     [selectedVenueId]
   );
 
+  const selectedMetroTrip = useMemo(
+    () => (selectedVenue ? planMetroTrip(origin, selectedVenue) : null),
+    [origin, selectedVenue]
+  );
+
+  const isStationWalk = activeTravelMode === 'transit' && Boolean(selectedMetroTrip);
+
   const selectedVenueTravel = useMemo(() => {
     if (!selectedVenue) return null;
-    return computeTravelEstimates(
+    const travel = computeTravelEstimates(
       origin,
       selectedVenue,
       timeMode,
       selectedHour,
       activeTravelMode,
-      activeRoutingOverride
+      isStationWalk ? null : activeRoutingOverride
     );
-  }, [activeRoutingOverride, activeTravelMode, origin, selectedHour, selectedVenue, timeMode]);
+    if (selectedMetroTrip) {
+      travel.modes.transit = stationWalkMode(
+        selectedMetroTrip.end,
+        selectedVenue,
+        timeMode,
+        selectedHour,
+        isStationWalk ? activeRoutingOverride : null,
+        selectedMetroTrip
+      );
+    }
+    return travel;
+  }, [
+    activeRoutingOverride,
+    activeTravelMode,
+    isStationWalk,
+    origin,
+    selectedHour,
+    selectedMetroTrip,
+    selectedVenue,
+    timeMode,
+  ]);
 
   const selectedVenueOpenState = useMemo(() => {
     if (!selectedVenue) return null;
@@ -852,7 +889,9 @@ export default function NightlifeMapClient() {
       venue: Venue,
       travel: TravelEstimateResult,
       mode: TravelMode,
-      source: RouteDataSource
+      source: RouteDataSource,
+      isEstimated = false,
+      trip: MetroTripPlan | null = null
     ) => {
       const map = mapRef.current;
       const routeGroup = routeLayerRef.current;
@@ -862,8 +901,49 @@ export default function NightlifeMapClient() {
 
       const meta = CATEGORY_META[venue.category];
       const modeObj = travel.modes[mode];
-      const routeColor = source === 'google' ? '#34d399' : '#60a5fa';
+      const station = trip?.end ?? null;
+      const routeColor = source === 'google' ? '#34d399' : '#4285f4';
 
+      // 三段式捷運路徑：(1) 起點 → 上車站步行虛線 ＋ (2) 各色捷運線路與上車／轉乘站圓點
+      if (trip && trip.segments.length > 0) {
+        L.polyline(
+          [
+            [trip.origin.lat, trip.origin.lng],
+            [trip.start.lat, trip.start.lng],
+          ],
+          {
+            color: '#4285f4',
+            weight: 4,
+            dashArray: '4 7',
+            interactive: false,
+          }
+        ).addTo(routeGroup);
+
+        for (const segment of trip.segments) {
+          L.polyline(
+            segment.stops.map(({ lat, lng }): [number, number] => [lat, lng]),
+            {
+              color: segment.line.color,
+              weight: 6,
+              interactive: false,
+            }
+          ).addTo(routeGroup);
+
+          const boarding = segment.stops[0];
+          if (boarding) {
+            L.circleMarker([boarding.lat, boarding.lng], {
+              radius: 6,
+              color: '#ffffff',
+              fillColor: segment.line.color,
+              fillOpacity: 1,
+            })
+              .bindTooltip(escapeHtml(boarding.name), { className: 'daan-tooltip' })
+              .addTo(routeGroup);
+          }
+        }
+      }
+
+      // (3) 主路線／下車站出站步行外層深色護邊
       L.polyline(latlngs, {
         color: '#090d18',
         weight: 8,
@@ -872,11 +952,12 @@ export default function NightlifeMapClient() {
         lineJoin: 'round',
       }).addTo(routeGroup);
 
+      // 主路線／出站步行內層筆畫（估算路徑、捷運出站步行或純步行以虛線區分）
       L.polyline(latlngs, {
         color: routeColor,
         weight: 4.5,
         opacity: 0.95,
-        dashArray: mode === 'walking' ? '6 9' : undefined,
+        dashArray: isEstimated || Boolean(trip) || mode === 'walking' ? '6 9' : undefined,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(routeGroup);
@@ -890,8 +971,26 @@ export default function NightlifeMapClient() {
         interactive: false,
       }).addTo(routeGroup);
 
-      // 短距離防重疊演算法：當起點與選中場所 < 900m 時，將路線時間膠囊靠向起點外側並依相對方位動態偏移，絕不壓到選中店名膠囊
-      const isShortDistance = travel.straightKm < 0.9 || travel.roadKm < 0.95;
+      // 捷運下車站常駐圓點與站名標籤
+      if (station) {
+        L.circleMarker([station.lat, station.lng], {
+          radius: 7,
+          color: '#ffffff',
+          fillColor: routeColor,
+          fillOpacity: 1,
+        })
+          .bindTooltip(escapeHtml(station.name), {
+            permanent: true,
+            direction: 'top',
+            className: 'daan-tooltip',
+          })
+          .addTo(routeGroup);
+      }
+
+      // 短距離防重疊演算法：當步行／主線段起訖距離 < 900m 時，將路線時間膠囊靠向起點外側並依相對方位動態偏移，絕不壓到選中店名膠囊
+      const segStart = station ?? originRef.current;
+      const segStraightKm = haversineKm(segStart.lat, segStart.lng, venue.lat, venue.lng);
+      const isShortDistance = segStraightKm < 0.9 || modeObj.distanceKm < 0.95;
       const anchorRatio = isShortDistance ? 0.28 : 0.5;
       const anchorIdx = Math.min(
         latlngs.length - 1,
@@ -899,21 +998,18 @@ export default function NightlifeMapClient() {
       );
       const anchorPoint =
         latlngs[anchorIdx] ?? [
-          (originRef.current.lat + venue.lat) / 2,
-          (originRef.current.lng + venue.lng) / 2,
+          (segStart.lat + venue.lat) / 2,
+          (segStart.lng + venue.lng) / 2,
         ];
 
-      // 選中店名膠囊固定位於地標正下方，因此短距離時依起點相對於店家的位置動態偏移（偏北上移、偏南再下移、水平側移）
       let anchorX = 80;
       let anchorY = 14;
       if (isShortDistance) {
-        const dLat = originRef.current.lat - venue.lat;
-        const dLng = originRef.current.lng - venue.lng;
+        const dLat = segStart.lat - venue.lat;
+        const dLng = segStart.lng - venue.lng;
         if (dLat >= -0.0005) {
-          // 起點在店家北側或相近緯度：膠囊往上偏移，完全避開下方店名膠囊
           anchorY = 44;
         } else {
-          // 起點在店家南側：膠囊往下偏移遠離店家標記
           anchorY = -20;
         }
         if (Math.abs(dLng) > Math.abs(dLat) * 0.8) {
@@ -924,16 +1020,19 @@ export default function NightlifeMapClient() {
       const modeDistText = Number.isFinite(modeObj.distanceKm)
         ? formatRoadKmText(modeObj.distanceKm)
         : travel.roadKmText;
+      const primaryEtaLabel = trip
+        ? `🚶 出站 ${modeObj.exitMinutes ?? modeObj.minutes ?? 1} 分`
+        : `${modeObj.icon} ${escapeHtml(modeObj.etaText)}`;
 
       const badge = L.divIcon({
         className: 'route-midpoint-icon',
-        iconSize: [160, 28],
+        iconSize: [168, 28],
         iconAnchor: [anchorX, anchorY],
         html: `
           <div class="route-eta-pill" style="border-color:${routeColor};">
-            <span>${modeObj.icon} ${escapeHtml(modeObj.etaText)}</span>
+            <span>${primaryEtaLabel}</span>
             <span style="opacity:0.5;">|</span>
-            <span>${escapeHtml(modeDistText)}</span>
+            <span>${isEstimated ? '估算 · ' : ''}${escapeHtml(modeDistText)}</span>
           </div>
         `,
       });
@@ -1013,6 +1112,10 @@ export default function NightlifeMapClient() {
       window.removeEventListener('pagehide', handlePageHide);
       stopGeoWatch();
       clearPendingBackendSync();
+      youBikeAbortRef.current?.abort();
+      youBikeAbortRef.current = null;
+      youBikeLayerRef.current?.remove();
+      youBikeLayerRef.current = null;
       map.remove();
       mapRef.current = null;
       tileLayerRef.current = null;
@@ -1334,7 +1437,7 @@ export default function NightlifeMapClient() {
     }
   }, [handleSelectVenue, processedVenues, selectedVenueId]);
 
-  // 選中場所、起點或交通方式變更時繪製路線並背景非同步升級 OSRM 實時街道折線
+  // 選中場所、起點或交通方式變更時繪製路線（支援台北捷運三段式路線＋FOSSGIS 步行與 OSRM 街道路徑）
   useEffect(() => {
     const routeGroup = routeLayerRef.current;
     if (!selectedVenue) {
@@ -1347,7 +1450,11 @@ export default function NightlifeMapClient() {
 
     const reqSeq = ++routeReqSeqRef.current;
     const originSnap = { lat: origin.lat, lng: origin.lng };
-    const fallbackLatLngs = buildLocalFallbackLatLngs(originSnap, selectedVenue);
+    const trip = activeTravelMode === 'transit' ? planMetroTrip(originSnap, selectedVenue) : null;
+    const station = trip?.end ?? null;
+    const routeOrigin = station ?? originSnap;
+
+    const fallbackLatLngs = buildLocalFallbackLatLngs(routeOrigin, selectedVenue);
     const localTravel = computeTravelEstimates(
       originSnap,
       selectedVenue,
@@ -1356,17 +1463,36 @@ export default function NightlifeMapClient() {
       activeTravelMode,
       null
     );
+    if (station) {
+      localTravel.modes.transit = stationWalkMode(
+        station,
+        selectedVenue,
+        timeMode,
+        selectedHour,
+        null,
+        trip
+      );
+    }
 
     setActiveRouteSource('local');
     setActiveRoutingOverride(null);
     activeRouteLatLngsRef.current = fallbackLatLngs;
-    drawRouteOnMap(fallbackLatLngs, selectedVenue, localTravel, activeTravelMode, 'local');
+    drawRouteOnMap(fallbackLatLngs, selectedVenue, localTravel, activeTravelMode, 'local', true, trip);
 
     if (mapRef.current) {
-      const bounds = L.latLngBounds([
-        [originSnap.lat, originSnap.lng],
+      const boundPoints: Array<[number, number]> = [
+        [routeOrigin.lat, routeOrigin.lng],
         [selectedVenue.lat, selectedVenue.lng],
-      ]);
+      ];
+      if (trip && trip.segments.length > 0) {
+        boundPoints.push([originSnap.lat, originSnap.lng]);
+        for (const seg of trip.segments) {
+          for (const stop of seg.stops) {
+            boundPoints.push([stop.lat, stop.lng]);
+          }
+        }
+      }
+      const bounds = L.latLngBounds(boundPoints);
       const isDesktop = window.innerWidth > 960;
       mapRef.current.flyToBounds(bounds, {
         paddingTopLeft: [48, 48],
@@ -1377,25 +1503,51 @@ export default function NightlifeMapClient() {
     }
 
     let cancelled = false;
-    void fetchOsrmRoute(originSnap, selectedVenue, activeTravelMode, osrmCacheRef.current).then(
-      (osrmRes) => {
-        if (cancelled || reqSeq !== routeReqSeqRef.current) return;
-        if (!osrmRes) return;
-        const override: RoutingOverride = { source: 'osrm', roadKm: osrmRes.roadKm };
-        const updatedTravel = computeTravelEstimates(
-          originSnap,
+    const routePromise = station
+      ? fetchOsrmRoute(station, selectedVenue, 'walking', osrmCacheRef.current, {
+          stationWalk: true,
+        })
+      : fetchOsrmRoute(originSnap, selectedVenue, activeTravelMode, osrmCacheRef.current);
+
+    void routePromise.then((osrmRes) => {
+      if (cancelled || reqSeq !== routeReqSeqRef.current) return;
+      if (!osrmRes) return;
+      const override: RoutingOverride = {
+        source: 'osrm',
+        roadKm: osrmRes.roadKm,
+        durationSeconds: osrmRes.durationSeconds,
+      };
+      const updatedTravel = computeTravelEstimates(
+        originSnap,
+        selectedVenue,
+        timeMode,
+        selectedHour,
+        activeTravelMode,
+        station ? null : override
+      );
+      if (station) {
+        updatedTravel.modes.transit = stationWalkMode(
+          station,
           selectedVenue,
           timeMode,
           selectedHour,
-          activeTravelMode,
-          override
+          override,
+          trip
         );
-        setActiveRouteSource('osrm');
-        setActiveRoutingOverride(override);
-        activeRouteLatLngsRef.current = osrmRes.latlngs;
-        drawRouteOnMap(osrmRes.latlngs, selectedVenue, updatedTravel, activeTravelMode, 'osrm');
       }
-    );
+      setActiveRouteSource('osrm');
+      setActiveRoutingOverride(override);
+      activeRouteLatLngsRef.current = osrmRes.latlngs;
+      drawRouteOnMap(
+        osrmRes.latlngs,
+        selectedVenue,
+        updatedTravel,
+        activeTravelMode,
+        'osrm',
+        false,
+        trip
+      );
+    });
 
     return () => {
       cancelled = true;
@@ -1469,6 +1621,97 @@ export default function NightlifeMapClient() {
     setKeyword('');
     setTimeMode('any');
     setSortBy('distance');
+  }, []);
+
+  /**
+   * 切換大安區 YouBike 2.0 即時站點圖層（透過 Next.js 後端代理 GET /api/youbike，免 CORS 與大檔延遲）
+   */
+  const handleToggleYouBike = useCallback(async () => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const nextVisible = !youBikeVisibleRef.current;
+    youBikeVisibleRef.current = nextVisible;
+    setYouBikeVisible(nextVisible);
+
+    if (!nextVisible) {
+      youBikeAbortRef.current?.abort();
+      youBikeAbortRef.current = null;
+      youBikeLayerRef.current?.remove();
+      youBikeLayerRef.current = null;
+      setYouBikeStatusText(null);
+      return;
+    }
+
+    setYouBikeStatusText('載入 YouBike 站點…');
+    youBikeAbortRef.current?.abort();
+    const controller = new AbortController();
+    youBikeAbortRef.current = controller;
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+
+    try {
+      const response = await fetch('/api/youbike', {
+        signal: controller.signal,
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        throw new Error(`YouBike HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as YouBikeApiResponse;
+      if (youBikeAbortRef.current !== controller || !youBikeVisibleRef.current) return;
+
+      const stations = Array.isArray(data.stations) ? data.stations : [];
+      if (!data.ok || stations.length === 0) {
+        throw new Error(data.error?.message || 'No YouBike stations');
+      }
+
+      youBikeLayerRef.current?.remove();
+      const layer = L.layerGroup();
+      const icon = L.divIcon({
+        className: 'youbike-marker',
+        html: '<span aria-hidden="true">🚲</span>',
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -10],
+      });
+
+      for (const station of stations) {
+        if (!Number.isFinite(station.lat) || !Number.isFinite(station.lng)) continue;
+        const cleanName = String(station.name || 'YouBike 站點').replace(/^YouBike2\.0_/, '');
+        const availText = station.active
+          ? `可借 ${escapeHtml(station.availableRent)} 輛 · 可還 ${escapeHtml(station.availableReturn)} 格`
+          : '暫停營運';
+        const timeStr = station.infoTime || data.updatedAt || '—';
+
+        L.marker([station.lat, station.lng], {
+          icon,
+          title: cleanName,
+          alt: `YouBike ${cleanName}`,
+        })
+          .bindPopup(
+            `<strong>${escapeHtml(cleanName)}</strong><br/>${availText}<br/>${escapeHtml(
+              station.address || ''
+            )}<br/><small>更新 ${escapeHtml(timeStr)}</small>`
+          )
+          .addTo(layer);
+      }
+
+      youBikeLayerRef.current = layer.addTo(map);
+      setYouBikeStatusText(
+        `大安區 ${stations.length} 個 YouBike 站點${data.stale ? '（快取）' : ''}`
+      );
+    } catch {
+      if (youBikeAbortRef.current !== controller) return;
+      youBikeVisibleRef.current = false;
+      setYouBikeVisible(false);
+      setYouBikeStatusText('YouBike 資料暫時無法載入，請再按一次重試。');
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (youBikeAbortRef.current === controller) {
+        youBikeAbortRef.current = null;
+      }
+    }
   }, []);
 
   /* ========================================================================
@@ -1971,6 +2214,22 @@ export default function NightlifeMapClient() {
               <span aria-hidden="true">🗺️</span>
               <span>總覽標記</span>
             </button>
+            <button
+              type="button"
+              className="map-ctrl-btn"
+              id="btnYouBike"
+              aria-pressed={youBikeVisible}
+              onClick={() => void handleToggleYouBike()}
+              title="顯示或隱藏大安區 YouBike 2.0 即時站點與可借車數"
+            >
+              <span aria-hidden="true">🚲</span>
+              <span>YouBike 站點</span>
+            </button>
+            {youBikeStatusText ? (
+              <span id="youBikeStatus" className="youbike-status" role="status">
+                {youBikeStatusText}
+              </span>
+            ) : null}
           </div>
 
           <div className="map-legend-pill" aria-label="地圖標記圖例">
@@ -2066,7 +2325,9 @@ export default function NightlifeMapClient() {
                 ) : null}
 
                 <div className="transit-section-header">
-                  <h3 className="transit-section-title">🚀 從「{origin.name}」出發耗時比較</h3>
+                  <h3 className="transit-section-title">
+                    {isStationWalk ? '🚇 捷運搭乘與步行路線' : `🚀 從「${origin.name}」出發耗時比較`}
+                  </h3>
                   <span className={`route-source-badge ${sourceBadgeMeta.cls}`}>
                     {sourceBadgeMeta.label} · {formatRoadKmText(activeModeObj.distanceKm)}
                   </span>
@@ -2102,18 +2363,16 @@ export default function NightlifeMapClient() {
                       .join(' ');
 
                     return (
-                      <a
+                      <button
                         key={modeKey}
-                        href={m.gmapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        type="button"
                         className={cardClasses}
-                        onMouseEnter={() => setActiveTravelMode(modeKey)}
-                        onFocus={() => setActiveTravelMode(modeKey)}
+                        data-travel-mode={modeKey}
+                        aria-pressed={isActive}
                         onClick={() => setActiveTravelMode(modeKey)}
-                        title={`點擊開啟 Google Maps（${m.title}路線規劃）`}
+                        title={`切換地圖預覽：${m.title}`}
                       >
-                        <div className="transit-top-line">
+                        <span className="transit-top-line">
                           <span className="transit-mode-name">
                             {m.icon} {m.title}
                             {modeKey === 'driving' && m.inTraffic ? (
@@ -2121,22 +2380,84 @@ export default function NightlifeMapClient() {
                             ) : null}
                           </span>
                           <span className="transit-eta-value">{m.etaText}</span>
-                        </div>
+                        </span>
                         <span className="transit-sub-note">{m.note}</span>
                         {modeKey === 'transit' && m.lines.length > 0 ? (
-                          <div className="transit-lines-row">
+                          <span className="transit-lines-row">
                             {m.lines.slice(0, 4).map((line) => (
                               <span key={line} className="transit-line-chip">
                                 🚏 {line}
                               </span>
                             ))}
-                          </div>
+                          </span>
                         ) : null}
-                        <span className="transit-nav-hint">Google Maps 路線 ↗</span>
-                      </a>
+                      </button>
                     );
                   })}
                 </div>
+
+                {isStationWalk && selectedMetroTrip ? (
+                  <div className="metro-itinerary-box">
+                    <ol className="metro-itinerary" aria-label="捷運搭乘步驟">
+                      {selectedMetroTrip.segments.length > 0 ? (
+                        <li>
+                          從起點前往 <strong>{selectedMetroTrip.start.name}</strong>
+                          （地圖上為步行示意）
+                        </li>
+                      ) : null}
+                      {selectedMetroTrip.segments.map((segment, index) => {
+                        const firstStop = segment.stops[0];
+                        const lastStop = segment.stops[segment.stops.length - 1];
+                        return (
+                          <li key={`${segment.line.name}-${index}`}>
+                            <strong style={{ color: segment.line.color }}>
+                              {segment.line.name}
+                            </strong>{' '}
+                            往 {segment.line.toward[segment.direction > 0 ? 1 : 0]}方向。在{' '}
+                            {firstStop?.name}
+                            {index > 0 ? '轉乘' : '上車'}，搭 {segment.stops.length - 1} 站到{' '}
+                            {lastStop?.name}。
+                          </li>
+                        );
+                      })}
+                      <li>
+                        從 <strong>{selectedMetroTrip.end.name}</strong> 出站，步行約{' '}
+                        {activeModeObj.exitMinutes ?? activeModeObj.minutes ?? 1} 分鐘到店家。
+                      </li>
+                    </ol>
+                    <p className="transit-sub-note">
+                      市中心路網示意 · 時間含估算候車與轉乘，請確認末班車。
+                    </p>
+                    {activeRouteSource === 'osrm' ? (
+                      <p className="transit-sub-note">
+                        步行路線由{' '}
+                        <a
+                          href="https://routing.openstreetmap.de/about.html"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          FOSSGIS
+                        </a>{' '}
+                        提供，地圖資料 ©{' '}
+                        <a
+                          href="https://www.openstreetmap.org/copyright"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          OpenStreetMap 貢獻者
+                        </a>{' '}
+                        ·{' '}
+                        <a
+                          href="https://www.openstreetmap.org/fixthemap"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          回報地圖問題
+                        </a>
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 <div className="detail-cta-row">
                   <a

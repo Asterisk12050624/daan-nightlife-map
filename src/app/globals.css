@@ -1110,6 +1110,75 @@ body[data-basemap="light"] .map-canvas {
   border-color: var(--color-origin-light);
 }
 
+#btnYouBike[aria-pressed="true"] {
+  background: rgba(251, 198, 90, 0.22);
+  border-color: #fbc65a;
+  color: #ffe29c;
+  box-shadow: 0 4px 16px rgba(251, 198, 90, 0.28);
+}
+
+.youbike-status {
+  flex-basis: 100%;
+  margin-inline-start: auto;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-glass-float);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(251, 198, 90, 0.35);
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: end;
+  max-width: fit-content;
+  box-shadow: var(--shadow-card);
+  pointer-events: none;
+}
+
+.youbike-marker {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid #fff0c2;
+  border-radius: 50%;
+  background: #fbc65a;
+  color: #152033;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* YouBike Popup 深色玻璃風格（確保深色／亮色底圖下文字皆高對比清晰） */
+.leaflet-popup-content-wrapper {
+  background: rgba(13, 20, 38, 0.96) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid rgba(251, 198, 90, 0.38);
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-float) !important;
+}
+
+.leaflet-popup-tip {
+  background: rgba(13, 20, 38, 0.96) !important;
+}
+
+.leaflet-popup-content {
+  margin: 10px 13px !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+}
+
+.leaflet-popup-content small {
+  color: var(--text-muted);
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--text-muted) !important;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  color: #ffffff !important;
+}
+
 .map-ctrl-btn.is-located {
   background: rgba(37, 99, 235, 0.88);
   border-color: #93c5fd;
@@ -1632,12 +1701,14 @@ body[data-basemap="light"] .map-canvas {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  width: 100%;
   text-align: left;
   padding: 9px 10px;
   border-radius: var(--radius-md);
   background: rgba(23, 33, 56, 0.78);
   border: 1px solid var(--border-subtle);
-  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
   color: inherit;
   transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
 }
@@ -1646,6 +1717,11 @@ body[data-basemap="light"] .map-canvas {
   background: rgba(33, 48, 82, 0.94);
   border-color: var(--color-origin-light);
   transform: translateY(-1px);
+}
+
+.transit-mode-card:focus-visible {
+  outline: 2px solid #bfdbfe;
+  outline-offset: 2px;
 }
 
 .transit-mode-card.is-active-mode {
@@ -1684,14 +1760,39 @@ body[data-basemap="light"] .map-canvas {
 .transit-sub-note {
   font-size: 11px;
   color: var(--text-muted);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
-.transit-nav-hint {
-  margin-top: 5px;
-  font-size: 10.5px;
-  font-weight: 600;
+.transit-sub-note a {
   color: #93c5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.transit-sub-note a:hover {
+  color: #dbeafe;
+}
+
+.metro-itinerary-box {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(96, 165, 250, 0.24);
+}
+
+.metro-itinerary {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.metro-itinerary-box .transit-sub-note {
+  margin: 4px 0 0;
 }
 
 /* 底部 Google Maps 導航按鈕組 */

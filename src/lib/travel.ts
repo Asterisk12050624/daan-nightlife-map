@@ -59,6 +59,7 @@ export interface TransitModeEstimate {
   isAfterMidnight: boolean;
   isGoogleLive: boolean;
   gmapsUrl: string;
+  exitMinutes?: number;
 }
 
 export interface TravelEstimateResult {
@@ -72,6 +73,58 @@ export interface TravelEstimateResult {
 export interface OsrmRouteResult {
   latlngs: Array<[number, number]>;
   roadKm: number;
+  durationSeconds?: number;
+}
+
+export interface MetroStation {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+export interface MetroLineSpec {
+  name: string;
+  color: string;
+  toward: readonly [string, string];
+  stops: ReadonlyArray<readonly [string, number, number]>;
+}
+
+export interface MetroTripSegment {
+  line: MetroLineSpec;
+  direction: -1 | 1;
+  stops: MetroStation[];
+}
+
+export interface MetroTripPlan {
+  origin: { lat: number; lng: number };
+  start: MetroStation;
+  end: MetroStation;
+  segments: MetroTripSegment[];
+  rideMinutes: number;
+}
+
+export interface YouBikeStation {
+  id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  availableRent: number;
+  availableReturn: number;
+  active: boolean;
+  infoTime: string;
+}
+
+export interface YouBikeApiResponse {
+  ok: boolean;
+  count?: number;
+  updatedAt?: string;
+  stale?: boolean;
+  stations?: YouBikeStation[];
+  error?: {
+    code: string;
+    message: string;
+  };
 }
 
 export interface IpApproxLocation {
@@ -94,6 +147,7 @@ export interface GoogleModeOverride {
 export interface RoutingOverride {
   source: 'google' | 'osrm';
   roadKm?: number;
+  durationSeconds?: number;
   modes?: Partial<Record<TravelMode, GoogleModeOverride | null>>;
 }
 
@@ -153,6 +207,74 @@ export const CATEGORY_META: Record<VenueCategory, CategoryMetaInfo> = {
     highlightLabel: '歡唱特色',
   },
 };
+
+/** 台北市中心捷運路網（站序參照臺北捷運官方路網圖，座標用於站內轉乘與路線示意） */
+export const METRO_LINES: readonly MetroLineSpec[] = [
+  {
+    name: '板南線',
+    color: '#2785df',
+    toward: ['頂埔／亞東醫院', '南港展覽館'],
+    stops: [
+      ['忠孝新生', 25.0423, 121.5329],
+      ['忠孝復興', 25.0416, 121.5438],
+      ['忠孝敦化', 25.0415, 121.5511],
+      ['國父紀念館', 25.0413, 121.5576],
+    ],
+  },
+  {
+    name: '文湖線',
+    color: '#be8952',
+    toward: ['動物園', '南港展覽館'],
+    stops: [
+      ['科技大樓', 25.0261, 121.5435],
+      ['大安', 25.0330, 121.5435],
+      ['忠孝復興', 25.0416, 121.5438],
+      ['南京復興', 25.0520, 121.5440],
+    ],
+  },
+  {
+    name: '淡水信義線',
+    color: '#ef5364',
+    toward: ['淡水／北投', '象山／廣慈奉天宮'],
+    stops: [
+      ['中正紀念堂', 25.0327, 121.5183],
+      ['東門', 25.0338, 121.5287],
+      ['大安森林公園', 25.0334, 121.5348],
+      ['大安', 25.0330, 121.5435],
+      ['信義安和', 25.0333, 121.5535],
+    ],
+  },
+  {
+    name: '中和新蘆線',
+    color: '#ff9f39',
+    toward: ['南勢角', '迴龍／蘆洲'],
+    stops: [
+      ['古亭', 25.0264, 121.5228],
+      ['東門', 25.0338, 121.5287],
+      ['忠孝新生', 25.0423, 121.5329],
+      ['松江南京', 25.0527, 121.5332],
+    ],
+  },
+  {
+    name: '松山新店線',
+    color: '#30b980',
+    toward: ['新店／台電大樓', '松山'],
+    stops: [
+      ['公館', 25.0149, 121.5342],
+      ['台電大樓', 25.0207, 121.5282],
+      ['古亭', 25.0264, 121.5228],
+      ['中正紀念堂', 25.0327, 121.5183],
+      ['小南門', 25.0353, 121.5100],
+      ['西門', 25.0421, 121.5083],
+      ['北門', 25.0499, 121.5100],
+      ['中山', 25.0527, 121.5203],
+      ['松江南京', 25.0527, 121.5332],
+      ['南京復興', 25.0520, 121.5440],
+    ],
+  },
+];
+
+let lastStationRouteRequestAt = 0;
 
 export function escapeHtml(value: unknown): string {
   return String(value ?? '')
@@ -542,30 +664,220 @@ export function buildLocalFallbackLatLngs(
   return points;
 }
 
+/**
+ * 台北捷運站內最短路徑規劃（Dijkstra：每站 2 分鐘、換線轉乘 5 分鐘）
+ */
+export function planMetroTrip(
+  origin: { lat: number; lng: number },
+  venue: { lat: number; lng: number }
+): MetroTripPlan | null {
+  const stations = new Map<string, MetroStation>(
+    METRO_LINES.flatMap(({ stops }) =>
+      stops.map(([name, lat, lng]): [string, MetroStation] => [
+        name,
+        { name: `${name}站`, lat, lng },
+      ])
+    )
+  );
+
+  const findNearest = (point: { lat: number; lng: number }) => {
+    let bestName = '';
+    let bestStation: MetroStation | null = null;
+    let bestKm = Infinity;
+    for (const [name, station] of stations.entries()) {
+      const km = haversineKm(point.lat, point.lng, station.lat, station.lng);
+      if (km < bestKm) {
+        bestKm = km;
+        bestName = name;
+        bestStation = station;
+      }
+    }
+    return bestStation ? { name: bestName, station: bestStation, km: bestKm } : null;
+  };
+
+  const start = findNearest(origin);
+  const end = findNearest(venue);
+  if (!start || !end) return null;
+
+  interface QueueLeg {
+    line: MetroLineSpec;
+    direction: -1 | 1;
+    from: MetroStation;
+    to: MetroStation;
+  }
+
+  interface QueueNode {
+    name: string;
+    line: MetroLineSpec | null;
+    cost: number;
+    legs: QueueLeg[];
+  }
+
+  const queue: QueueNode[] = [{ name: start.name, line: null, cost: 0, legs: [] }];
+  const visited = new Set<string>();
+
+  while (queue.length > 0) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const current = queue.shift();
+    if (!current) break;
+
+    const key = `${current.name}:${current.line?.name ?? ''}`;
+    if (visited.has(key)) continue;
+    visited.add(key);
+
+    if (current.name === end.name) {
+      const segments: MetroTripSegment[] = [];
+      for (const leg of current.legs) {
+        const previous = segments[segments.length - 1];
+        if (previous && previous.line === leg.line && previous.direction === leg.direction) {
+          previous.stops.push(leg.to);
+        } else {
+          segments.push({
+            line: leg.line,
+            direction: leg.direction,
+            stops: [leg.from, leg.to],
+          });
+        }
+      }
+      return {
+        origin,
+        start: start.station,
+        end: end.station,
+        segments,
+        rideMinutes: current.cost,
+      };
+    }
+
+    for (const line of METRO_LINES) {
+      const index = line.stops.findIndex(([name]) => name === current.name);
+      if (index < 0) continue;
+      for (const direction of [-1, 1] as const) {
+        const neighborStop = line.stops[index + direction];
+        if (!neighborStop) continue;
+        const neighborName = neighborStop[0];
+        const fromStation = stations.get(current.name);
+        const toStation = stations.get(neighborName);
+        if (!fromStation || !toStation) continue;
+
+        const transferPenalty = current.line && current.line !== line ? 5 : 0;
+        const cost = current.cost + 2 + transferPenalty;
+        queue.push({
+          name: neighborName,
+          line,
+          cost,
+          legs: [
+            ...current.legs,
+            { line, direction, from: fromStation, to: toStation },
+          ],
+        });
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 結合捷運站內搭乘與下車站出站步行時間，組裝「🚇 捷運＋步行」卡片資料
+ */
+export function stationWalkMode(
+  station: MetroStation,
+  venue: { lat: number; lng: number },
+  timeMode: TimeFilterMode,
+  selectedHour: number,
+  route: RoutingOverride | null = null,
+  trip: MetroTripPlan | null = null
+): TransitModeEstimate {
+  const walkEstimate = computeTravelEstimates(
+    station,
+    venue,
+    timeMode,
+    selectedHour,
+    'walking',
+    route
+  );
+  const walk = walkEstimate.modes.walking;
+  const exitMinutes =
+    typeof route?.durationSeconds === 'number' && Number.isFinite(route.durationSeconds)
+      ? Math.max(1, Math.round(route.durationSeconds / 60))
+      : walk.minutes ?? 1;
+
+  const stationName = station.name.replace(/（.*?）|\(.*?\)/g, '');
+  const hasRide = Boolean(trip && trip.segments.length > 0);
+  const entryMinutes =
+    hasRide && trip
+      ? Math.ceil(
+          ((haversineKm(trip.origin.lat, trip.origin.lng, trip.start.lat, trip.start.lng) * 1.25) /
+            4.6) *
+            60
+        )
+      : 0;
+  const rideMinutes = hasRide && trip ? trip.rideMinutes + 4 : 0;
+  const totalMinutes = exitMinutes + entryMinutes + rideMinutes;
+
+  return {
+    ...walk,
+    mode: 'transit',
+    icon: '🚇',
+    title: '捷運＋步行',
+    minutes: totalMinutes,
+    shortLabel: `🚇 ${totalMinutes}分`,
+    etaText: `約 ${totalMinutes} 分鐘`,
+    note:
+      hasRide && trip
+        ? `${trip.start.name}上車 · ${stationName}下車`
+        : `${stationName}出站步行 · 同站免搭乘`,
+    exitMinutes,
+    isAfterMidnight: walkEstimate.isAfterMidnight,
+    gmapsUrl:
+      hasRide && trip
+        ? buildGoogleMapsDirUrl(trip.origin, venue, 'transit')
+        : walk.gmapsUrl,
+  };
+}
+
 export async function fetchOsrmRoute(
   origin: { lat: number; lng: number },
   venue: { lat: number; lng: number },
   travelMode: TravelMode,
-  cache: Map<string, OsrmRouteResult>
+  cache: Map<string, OsrmRouteResult>,
+  options?: { stationWalk?: boolean }
 ): Promise<OsrmRouteResult | null> {
+  const stationWalk = Boolean(options?.stationWalk);
+  if (travelMode === 'transit' && !stationWalk) return null;
+
   const osrmProfile =
     travelMode === 'walking' ? 'foot' : travelMode === 'bicycling' ? 'bike' : 'driving';
-  const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${venue.lat.toFixed(4)},${venue.lng.toFixed(4)}:${osrmProfile}`;
+  const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${venue.lat.toFixed(4)},${venue.lng.toFixed(4)}:${stationWalk ? 'station-foot' : osrmProfile}`;
 
   const cached = cache.get(cacheKey);
   if (cached) return cached;
+
+  // FOSSGIS 出站步行路徑 1 秒節流保護
+  if (stationWalk) {
+    const now = Date.now();
+    if (now - lastStationRouteRequestAt < 1000) return null;
+    lastStationRouteRequestAt = now;
+  }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), 2400) : null;
 
   try {
-    const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${origin.lng},${origin.lat};${venue.lng},${venue.lat}?overview=full&geometries=geojson`;
+    const baseUrl = stationWalk
+      ? 'https://routing.openstreetmap.de/routed-foot/route/v1/driving'
+      : `https://router.project-osrm.org/route/v1/${osrmProfile}`;
+    const url = `${baseUrl}/${origin.lng},${origin.lat};${venue.lng},${venue.lat}?overview=full&geometries=geojson`;
     const res = await fetch(url, controller ? { signal: controller.signal } : {});
     if (timer !== null) window.clearTimeout(timer);
     if (!res.ok) return null;
 
     const data = (await res.json()) as {
-      routes?: Array<{ distance?: number; geometry?: { coordinates?: Array<[number, number]> } }>;
+      routes?: Array<{
+        distance?: number;
+        duration?: number;
+        geometry?: { coordinates?: Array<[number, number]> };
+      }>;
     };
     const route = data.routes?.[0];
     const coords = route?.geometry?.coordinates;
@@ -573,7 +885,11 @@ export async function fetchOsrmRoute(
 
     const latlngs: Array<[number, number]> = coords.map(([lng, lat]) => [lat, lng]);
     const roadKm = Number(route?.distance ?? 0) / 1000;
-    const result: OsrmRouteResult = { latlngs, roadKm };
+    const durationSeconds =
+      typeof route?.duration === 'number' && Number.isFinite(route.duration)
+        ? route.duration
+        : undefined;
+    const result: OsrmRouteResult = { latlngs, roadKm, durationSeconds };
     cache.set(cacheKey, result);
     return result;
   } catch {
