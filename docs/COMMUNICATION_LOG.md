@@ -150,8 +150,18 @@
   - **Phase 7-2（執行者 B）**：100% 同步 50 間強型別資料至 `src/data/venues.ts`，新增 `.venue-card` `content-visibility: auto` 捲動效能優化與窄螢幕兩位數計數排距微調；經管理者執行 `npm run typecheck`（0 錯誤）與 `npm run build`（957ms 編譯通過）後獨立提交 `feat(phase-7/nextjs)`。
   - **Phase 7-3（管理者）**：同步更新 `README.md` 與本溝通紀錄，獨立提交 `docs(phase-7/log)` 並標記 **`v2.1-50-venues`** 推送至 GitHub，觸發 Vercel 自動更新線上版本。
 
-## 2026-12-10｜捷運搭乘與 YouBike 站點
+## 2026-12-10｜捷運搭乘與 YouBike 站點（協作者 `lunlunyou` 貢獻）
 
 - 交通方式改成在原地圖內切換。捷運模式顯示上車站、路線方向、站數、轉乘站、下車站和出站步行。市中心部分站點依臺北捷運官方路網圖建模，時間為估算。
 - 在地圖工具列加入 YouBike 站點開關，讀取臺北市開放資料並列出大安區站點、借還車數量及更新時間。資料載入失敗時可重試。
 - 驗證項目包含 JavaScript 語法、捷運直達與轉乘、同站步行，以及 YouBike 站點篩選、借還車數顯示與圖層開關。已確認本機瀏覽器顯示 YouBike 開關，正式資料端點在瀏覽器的載入仍待驗證。
+
+---
+
+## 階段 11：沿用協作者捷運與 YouBike 功能至 Next.js 並部署至 Vercel（2026-12-10 16:16–16:25）
+
+- **整合背景**：協作者 `lunlunyou` 於 Commit `10e17b8` 將台北捷運站內規劃與 YouBike 2.0 站點實作於靜態版（`index.html`、`styles.css`、`app.js`）；為讓 Vercel 線上版（Next.js App Router）同步具備這兩項功能並徹底解決瀏覽器直抓開放資料的 CORS 與檔案體積問題，由管理者統籌移植與後端代理升級。
+- **Phase 8-1（API 負責人，`feat(phase-8/api)`）**：新增 `src/app/api/youbike/route.ts`（`GET /api/youbike`），由 Next.js 伺服器端代理抓取臺北市開放資料、先篩選大安區瘦身正規化，內建 45 秒快取、併發去重、8 秒逾時與 5 分鐘 stale 優雅降級。
+- **Phase 8-2（執行者 B，`feat(phase-8/nextjs)`）**：將協作者的台北捷運 5 線路網、Dijkstra 轉乘計算、FOSSGIS 出站步行、原地圖交通切換按鈕、`<ol class="metro-itinerary">` 搭乘步驟與 `🚲 YouBike 站點` 圖層開關（改串 `GET /api/youbike`）完整移植至 `src/lib/travel.ts`、`src/components/NightlifeMapClient.tsx` 與 `src/app/globals.css`，保留 50 間場所、後端定位存取權閉環與短距離膠囊避讓。
+- **Phase 8-3（管理者，`docs(phase-8/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（1.1s 編譯通過，確認 `/api/youbike` 正常產出），更新文件並標記 **`v2.2-metro-youbike`** 推送至 GitHub `main`，觸發 Vercel 自動重新部署至 `https://daan-nightlife-map.vercel.app/`。
+
