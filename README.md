@@ -1,0 +1,84 @@
+# 台北大安・深夜享樂地圖（Daan After-Hours Map）
+
+> 統整**台北市大安區晚間 21:00 至凌晨 04:00** 的宵夜美食、特色酒吧與歌唱 KTV 互動式深夜地圖，支援裝置即時定位、四種交通工具到達時間比較與一鍵 Google Maps 導航。
+
+---
+
+## 核心特色
+
+- **21 間大安區實地查證深夜場所**（`data/venues.js`）
+  - 🍜 **宵夜美食（8 間）**：東區深夜牛肉麵、24H 豆漿、信義安和拉麵、通化夜市冷滷味與甜品、復興南路清粥小菜、師大鹽酥雞、台大溫州街深夜食堂。
+  - 🍸 **特色酒吧（8 間）**：涵蓋亞洲 50 大調酒吧、汲飲立飲吧、英倫古典酒吧、Speakeasy、永康茶酒沙龍與飛鏢酒吧（全數營業至凌晨 01:00–04:00）。
+  - 🎤 **歌唱 KTV（5 間）**：大安區正規歌唱 KTV 據點（20 間位於大安區境內，僅 1 間緊鄰通化夜市一街之隔並明確標註「鄰近大安」）。
+- **21:00–04:00 深夜時間軸與分類探索**
+  - 支援「任意時段」與 `21:00`～`04:00` 整點滑桿，精準篩選跨夜營業中與 24H 場所。
+  - 支援分類膠囊、多關鍵字搜尋（店名、商圈、標籤、招牌亮點）與排序切換（距離最近／評分最高／營業最晚）。
+- **全使用者高精度裝置定位與三種起點**
+  - 開啟網站即透過語意化 `<dialog>` 徵詢定位同意，同意後同步呼叫裝置 GPS（`maximumAge: 0` ＋ `watchPosition` 即時精準度收斂），於地圖居中顯示常駐位置膠囊與 `L.circle` 精準度半徑圈。
+  - 內建「📍 我的位置」與「🎯 大安核心」一鍵切換、大安區 7 座捷運站快選、點擊地圖自訂起點、藍點拖曳微調，以及免權限網路 IP 約略定位備援。
+- **四種交通工具耗時比較 ＋ 三層優雅降級引擎**
+  - 同步比較 🚶 **步行**（含步數）、🚲 **YouBike / 單車**、🛵 **機車 / 計程車**（含台北夜間加成車資估算）、🚇 **大眾運輸**（含午夜 00:00 後台北捷運收班提醒）。
+  - 三層零報錯降級：**Google Maps Platform 實時路況（選配）→ OSRM 實時街道路網 → 本地棋盤路網估算**。
+- **100% 免金鑰雙底圖與全球自動切換**
+  - 預設採用內政部國土測繪中心 **NLSC 臺灣通用電子地圖**搭配純 CSS 深夜都會暗色濾鏡（僅作用於底圖層，不影響發光標記與路徑），並支援一鍵切換明亮街道模式；當定位位於台灣境外或主圖磚異常時，自動切換至全球免 Key 的 **Esri World Street Map**。
+
+---
+
+## 專案目錄結構
+
+```text
+daan-nightlife-map/
+├── index.html                  # 主頁面與語意化定位授權彈窗
+├── styles.css                  # 深夜都會玻璃擬態 UI、底圖暗色濾鏡與 RWD
+├── app.js                      # 互動地圖、定位追蹤、時間軸篩選與交通引擎
+├── data/
+│   └── venues.js               # 21 間大安區深夜場所與 7 座捷運預設起點資料
+├── api/
+│   ├── routing-service.js      # Google Maps Platform 交通時間服務層（window.DaanRouting）
+│   ├── config.example.js       # API Key 設定範本（實際金鑰請放 api/config.js，已忽略）
+│   └── API_README.md           # GCP 申請、Referrer 鎖定與 SKU 免費額度指南
+├── docs/
+│   └── COMMUNICATION_LOG.md    # 多代理協作各階段溝通、決策與修繕完整紀錄
+├── research_notes.md           # 大安區深夜六大商圈分析、查證來源表與排除名單
+├── 啟動大安深夜地圖.command      # macOS 一鍵啟動本機 localhost 伺服器腳本
+└── .gitignore                  # 排除私密 api/config.js 與系統暫存檔
+```
+
+---
+
+## 快速啟動
+
+### 方式一：Next.js App Router 全端模式（推薦 — 啟用後端定位存取權與即時同步 API）
+1. 複製環境變數範本並設定簽章密鑰（`.env.local` 已列入 `.gitignore`，不會提交至 Git）：
+   ```bash
+   cp .env.example .env.local
+   # 建議使用 openssl rand -hex 32 產生並填入 LOCATION_SESSION_SECRET
+   ```
+2. 安裝套件並啟動 Next.js 開發伺服器：
+   ```bash
+   npm install
+   npm run dev
+   ```
+   開啟瀏覽器前往 `http://localhost:3000` 即可體驗完整 Next.js 全端地圖與後端定位存取權（支援同意授權寫入後端、重整自動還原與一鍵撤回清空；詳見 [`docs/NEXTJS_LOCATION_ACCESS_SPEC.md`](./docs/NEXTJS_LOCATION_ACCESS_SPEC.md)）。
+
+### 方式二：靜態線上版（GitHub Pages HTTPS）
+將本專案啟用 **GitHub Pages**（Settings → Pages → Branch: `main` / `/ (root)`）後，透過 `https://asterisk12050624.github.io/daan-nightlife-map/` 可直接使用純靜態版本。
+
+### 方式三：本機純靜態伺服器（免安裝 Node 套件）
+- **macOS 一鍵啟動**：於 Finder 雙擊 `啟動大安深夜地圖.command`。
+- **通用指令**：
+  ```bash
+  python3 -m http.server 8000
+  ```
+  接著以瀏覽器開啟 `http://localhost:8000`。
+
+### 選配：啟用 Google Maps 真實路況時間
+若希望將交通時間升級為 Google 實時路況與捷運／公車班次，請參閱 [`api/API_README.md`](./api/API_README.md)，將 `api/config.example.js` 複製為 `api/config.js` 並填入您申請的 API Key（`api/config.js` 已列入 `.gitignore`，不會提交至 Git）。未設定金鑰時網站仍可透過 OSRM 與本地估算引擎完整運作。
+
+---
+
+## 多代理協作與溝通紀錄
+
+本專案採用「**管理者統籌架構、驗收與排錯 ＋ 三位專責執行者平行開發**」模式完成（檔案邊界嚴格隔離、零衝突整合）。完整的各階段需求演進、審核退回、緊急修繕與驗證紀錄請參閱：
+
+👉 **[`docs/COMMUNICATION_LOG.md`](./docs/COMMUNICATION_LOG.md)**
