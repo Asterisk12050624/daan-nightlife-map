@@ -165,3 +165,8 @@
 - **Phase 8-2（執行者 B，`feat(phase-8/nextjs)`）**：將協作者的台北捷運 5 線路網、Dijkstra 轉乘計算、FOSSGIS 出站步行、原地圖交通切換按鈕、`<ol class="metro-itinerary">` 搭乘步驟與 `🚲 YouBike 站點` 圖層開關（改串 `GET /api/youbike`）完整移植至 `src/lib/travel.ts`、`src/components/NightlifeMapClient.tsx` 與 `src/app/globals.css`，保留 50 間場所、後端定位存取權閉環與短距離膠囊避讓。
 - **Phase 8-3（管理者，`docs(phase-8/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（1.1s 編譯通過，確認 `/api/youbike` 正常產出），更新文件並標記 **`v2.2-metro-youbike`** 推送至 GitHub `main`，觸發 Vercel 自動重新部署至 `https://daan-nightlife-map.vercel.app/`。
 
+
+## 2026-12-11｜霓虹夜生活介面
+
+- 靜態地圖改用深紫底色、粉紅與青藍霓虹。更新標題、控制項、店家詳情及路線卡片的配色，保留分類色與明亮底圖切換。
+- 在 Microsoft Edge 載入本機靜態版，以忠孝復興站為起點，確認地圖、50 間店家與 YouBike 開關正常顯示。
