@@ -52,10 +52,10 @@
 
   const BASEMAP_MODES = {
     dark: {
-      toggleLabel: '街道明亮',
+      toggleLabel: 'light',
     },
     light: {
-      toggleLabel: '深夜暗色',
+      toggleLabel: 'dark',
     },
   };
 
@@ -169,6 +169,7 @@
      ======================================================================== */
 
   const dom = {};
+  const { t } = window.DaanLanguage;
 
   function cacheDom() {
     dom.liveClockText = document.getElementById('liveClockText');
@@ -386,7 +387,7 @@
    */
   function evaluateVenueOpenState(venue, selectedHour) {
     if (venue.is24Hours === true) {
-      return { isOpen: true, isClosingSoon: false, badgeText: '24H 營業中' };
+      return { isOpen: true, isClosingSoon: false, badgeText: t('allDay') };
     }
 
     const openH = venue.openHour;
@@ -408,13 +409,13 @@
         return {
           isOpen: true,
           isClosingSoon: remain <= 1,
-          badgeText: remain <= 1 ? '即將打烊' : '營業中',
+          badgeText: remain <= 1 ? t('closing') : t('open'),
         };
       }
     }
 
     if (!isOpen) {
-      return { isOpen: false, isClosingSoon: false, badgeText: '此時段休息' };
+      return { isOpen: false, isClosingSoon: false, badgeText: t('closed') };
     }
 
     const hoursRemaining = closeH - selectedHour;
@@ -423,7 +424,7 @@
     return {
       isOpen: true,
       isClosingSoon,
-      badgeText: isClosingSoon ? `即將打烊 (${formatHourLabel(closeH)})` : '營業中',
+      badgeText: isClosingSoon ? `${t('closing')} (${formatHourLabel(closeH)})` : t('open'),
     };
   }
 
@@ -635,10 +636,10 @@
       walking: {
         mode: 'walking',
         icon: '步',
-        title: '步行前往',
+        title: t('walk'),
         shortLabel: `步行 ${walkMin}分`,
         minutes: walkMin,
-        etaText: `${walkMin} 分鐘`,
+        etaText: t('minutes', { n: walkMin }),
         distanceKm: roadKm,
         note: `約 ${steps.toLocaleString('zh-TW')} 步 · 4.6 km/h 散步速度`,
         inTraffic: false,
@@ -650,10 +651,10 @@
       bicycling: {
         mode: 'bicycling',
         icon: '騎',
-        title: 'YouBike / 單車',
+        title: t('bike'),
         shortLabel: `單車 ${bikeMin}分`,
         minutes: bikeMin,
-        etaText: `${bikeMin} 分鐘`,
+        etaText: t('minutes', { n: bikeMin }),
         distanceKm: roadKm,
         note: '平均 13 km/h · 含 2 分鐘站點借還車緩衝',
         inTraffic: false,
@@ -665,10 +666,10 @@
       driving: {
         mode: 'driving',
         icon: '車',
-        title: '機車 / 計程車',
+        title: t('drive'),
         shortLabel: `乘車 ${driveMin}分`,
         minutes: driveMin,
-        etaText: `${driveMin} 分鐘`,
+        etaText: t('minutes', { n: driveMin }),
         distanceKm: roadKm,
         note: `深夜均速 26 km/h · ${taxiFare.label}`,
         inTraffic: false,
@@ -680,10 +681,10 @@
       transit: {
         mode: 'transit',
         icon: '捷',
-        title: '大眾運輸',
+        title: t('transit'),
         shortLabel: `捷運 ${transitMin}分`,
         minutes: transitMin,
-        etaText: isAfterMidnight ? `約 ${transitMin} 分*` : `${transitMin} 分鐘`,
+        etaText: isAfterMidnight ? t('aboutMinutes', { n: transitMin }) + '*' : t('minutes', { n: transitMin }),
         distanceKm: roadKm,
         note: transitNote,
         inTraffic: false,
@@ -706,7 +707,7 @@
     ) {
       const bm = modes[state.batchMeta.mode];
       bm.minutes = batchEntry.minutes;
-      bm.etaText = `${batchEntry.minutes} 分鐘`;
+      bm.etaText = t('minutes', { n: batchEntry.minutes });
       bm.shortLabel = `${bm.icon} ${batchEntry.minutes}分`;
       if (Number.isFinite(batchEntry.distanceKm)) {
         bm.distanceKm = batchEntry.distanceKm;
@@ -724,7 +725,7 @@
         const wKm = Number.isFinite(gw.distanceKm) ? gw.distanceKm : roadKm;
         const wSteps = Math.max(80, Math.round((wKm * 1315) / 10) * 10);
         modes.walking.minutes = gw.minutes;
-        modes.walking.etaText = gw.text || `${gw.minutes} 分鐘`;
+        modes.walking.etaText = t('minutes', { n: gw.minutes });
         modes.walking.shortLabel = `步行 ${gw.minutes}分`;
         modes.walking.distanceKm = wKm;
         modes.walking.note = `約 ${wSteps.toLocaleString('zh-TW')} 步 · Google 真實步行路徑 (${formatRoadKmText(wKm)})`;
@@ -735,7 +736,7 @@
         const gb = gModes.bicycling;
         const bKm = Number.isFinite(gb.distanceKm) ? gb.distanceKm : roadKm;
         modes.bicycling.minutes = gb.minutes;
-        modes.bicycling.etaText = gb.text || `${gb.minutes} 分鐘`;
+        modes.bicycling.etaText = t('minutes', { n: gb.minutes });
         modes.bicycling.shortLabel = `單車 ${gb.minutes}分`;
         modes.bicycling.distanceKm = bKm;
         modes.bicycling.note = `Google 單車路線 ${formatRoadKmText(bKm)}（另建議預留 2 分鐘借還車）`;
@@ -747,7 +748,7 @@
         const dKm = Number.isFinite(gd.distanceKm) ? gd.distanceKm : roadKm;
         const gFare = estimateTaipeiTaxiFare(dKm, effectiveHour);
         modes.driving.minutes = gd.minutes;
-        modes.driving.etaText = gd.text || `${gd.minutes} 分鐘`;
+        modes.driving.etaText = t('minutes', { n: gd.minutes });
         modes.driving.shortLabel = `乘車 ${gd.minutes}分`;
         modes.driving.distanceKm = dKm;
         modes.driving.inTraffic = Boolean(gd.inTraffic);
@@ -773,7 +774,7 @@
         } else if (Number.isFinite(gt.minutes)) {
           const tKm = Number.isFinite(gt.distanceKm) ? gt.distanceKm : roadKm;
           modes.transit.minutes = gt.minutes;
-          modes.transit.etaText = gt.text || `${gt.minutes} 分鐘`;
+          modes.transit.etaText = t('minutes', { n: gt.minutes });
           modes.transit.shortLabel = `捷運 ${gt.minutes}分`;
           modes.transit.distanceKm = tKm;
           modes.transit.unavailable = false;
@@ -916,8 +917,8 @@
     return {
       ...walk,
       icon: '捷',
-      title: '捷運＋步行',
-      etaText: `約 ${minutes + entryMinutes + rideMinutes} 分鐘`,
+      title: t('metro'),
+      etaText: t('aboutMinutes', { n: minutes + entryMinutes + rideMinutes }),
       note: rideMinutes ? `${trip.start.name}上車 · ${stationName}下車` : `${stationName}出站步行 · 同站免搭乘`,
       exitMinutes: minutes,
       gmapsUrl: rideMinutes ? buildGoogleMapsDirUrl(trip.origin, venue, 'transit') : walk.gmapsUrl,
@@ -963,7 +964,7 @@
     state.basemapMode = mode === 'light' ? 'light' : 'dark';
     const cfg = BASEMAP_MODES[state.basemapMode];
     document.body.setAttribute('data-basemap', state.basemapMode);
-    if (dom.basemapLabel) dom.basemapLabel.textContent = cfg.toggleLabel;
+    if (dom.basemapLabel) dom.basemapLabel.textContent = t(cfg.toggleLabel);
   }
 
   function mountTileProvider(providerIndex) {
@@ -1025,7 +1026,7 @@
       return;
     }
 
-    dom.youBikeStatus.textContent = '載入 YouBike 站點…';
+    dom.youBikeStatus.textContent = t('loadingBike');
     const request = new AbortController();
     state.youBikeRequest = request;
     const timeout = window.setTimeout(() => request.abort(), 10000);
@@ -1057,24 +1058,24 @@
         const name = String(station.sna || 'YouBike 站點').replace(/^YouBike2\.0_/, '');
         const active = String(station.act) !== '0';
         const available = active
-          ? `可借 ${escapeHtml(String(station.available_rent_bikes ?? '—'))} 輛 · 可還 ${escapeHtml(String(station.available_return_bikes ?? '—'))} 格`
-          : '暫停營運';
+          ? t('availability', { rent: station.available_rent_bikes ?? '—', free: station.available_return_bikes ?? '—' })
+          : t('inactive');
         L.marker([Number(station.latitude), Number(station.longitude)], {
           icon, title: name, alt: `YouBike ${name}`,
         }).bindPopup(`
           <strong>${escapeHtml(name)}</strong><br>
-          ${available}<br>
+          ${escapeHtml(available)}<br>
           ${escapeHtml(String(station.ar || ''))}<br>
-          <small>更新 ${escapeHtml(String(station.infoTime || station.mday || '—'))}</small>
+          <small>${t('updated')} ${escapeHtml(String(station.infoTime || station.mday || '—'))}</small>
         `).addTo(layer);
       }
       state.youBikeLayer = layer.addTo(state.map);
-      dom.youBikeStatus.textContent = `大安區 ${stations.length} 個 YouBike 站點`;
+      dom.youBikeStatus.textContent = t('bikeCount', { n: stations.length });
     } catch (_error) {
       if (state.youBikeRequest !== request) return;
       state.youBikeVisible = false;
       dom.btnYouBike.setAttribute('aria-pressed', 'false');
-      dom.youBikeStatus.textContent = 'YouBike 資料暫時無法載入，請再按一次重試。';
+      dom.youBikeStatus.textContent = t('bikeError');
     } finally {
       window.clearTimeout(timeout);
       if (state.youBikeRequest === request) state.youBikeRequest = null;
@@ -1716,7 +1717,7 @@
     const openState =
       state.timeMode === 'hour' || (evalHour >= 21 && evalHour <= 28)
         ? evaluateVenueOpenState(venue, evalHour)
-        : { isOpen: true, isClosingSoon: false, badgeText: venue.is24Hours ? '24H 營業中' : '深夜營業' };
+        : { isOpen: true, isClosingSoon: false, badgeText: t(venue.is24Hours ? 'allDay' : 'open') };
 
     const metroTrip = planMetroTrip(state.origin, venue);
     const isStationWalk = state.activeTravelMode === 'transit' && Boolean(metroTrip);
@@ -1761,8 +1762,8 @@
       state.activeRouteSource === 'google'
         ? { cls: 'route-source-badge--google', label: '⚡ Google 實時路況' }
         : state.activeRouteSource === 'osrm'
-        ? { cls: 'route-source-badge--osrm', label: '🗺️ OSRM 實時路網' }
-        : { cls: 'route-source-badge--local', label: '📐 本地估算' };
+        ? { cls: 'route-source-badge--osrm', label: `OSRM · ${t('road')}` }
+        : { cls: 'route-source-badge--local', label: t('estimate') };
 
     const activeDistText = Number.isFinite(activeModeObj.distanceKm)
       ? formatRoadKmText(activeModeObj.distanceKm)
@@ -1848,7 +1849,7 @@
       ${tagsHtml ? `<div class="venue-tags-row">${tagsHtml}</div>` : ''}
 
       <div class="transit-section-header">
-        <h3 class="transit-section-title">${isStationWalk ? '捷運搭乘與步行路線' : `從「${escapeHtml(state.origin.name)}」出發`}</h3>
+        <h3 class="transit-section-title">${escapeHtml(isStationWalk ? t('route') : t('from', { station: state.origin.name }))}</h3>
         <span class="route-source-badge ${sourceBadgeMeta.cls}">
           ${sourceBadgeMeta.label} · ${escapeHtml(activeDistText)}
         </span>
@@ -1861,17 +1862,18 @@
       </div>
       ${isStationWalk ? `
         <ol class="metro-itinerary" aria-label="捷運搭乘步驟">
-          ${metroTrip.segments.length ? `<li>從起點前往 <strong>${escapeHtml(metroTrip.start.name)}</strong>（地圖上為步行示意）</li>` : ''}
+          ${metroTrip.segments.length ? `<li>${escapeHtml(t('boarding', { station: metroTrip.start.name }))}</li>` : ''}
           ${metroTrip.segments.map((segment, index) => `
-            <li><strong style="color:${segment.line.color}">${escapeHtml(segment.line.name)}</strong>
-              往 ${escapeHtml(segment.line.toward[segment.direction > 0 ? 1 : 0])}方向。
-              在 ${escapeHtml(segment.stops[0].name)}${index ? '轉乘' : '上車'}，
-              搭 ${segment.stops.length - 1} 站到 ${escapeHtml(segment.stops.at(-1).name)}。
+            <li style="border-inline-start: 2px solid ${segment.line.color}; padding-inline-start: 6px">
+              ${index ? `<strong>${t('transfer')}</strong> · ` : ''}
+              ${escapeHtml(t('ride', {
+                line: segment.line.name, direction: segment.line.toward[segment.direction > 0 ? 1 : 0],
+                start: segment.stops[0].name, end: segment.stops.at(-1).name, stops: segment.stops.length - 1,
+              }))}
             </li>`).join('')}
-          <li>從 <strong>${escapeHtml(metroTrip.end.name)}</strong> 出站，
-            步行約 ${activeModeObj.exitMinutes} 分鐘到店家。</li>
+          <li>${escapeHtml(t('exit', { station: metroTrip.end.name, n: activeModeObj.exitMinutes }))}</li>
         </ol>
-        <p class="transit-sub-note">市中心路網示意 · 時間含估算候車與轉乘，請確認末班車。</p>
+        <p class="transit-sub-note">${t('routeNote')}</p>
       ` : ''}
       ${isStationWalk && state.activeRouteSource === 'osrm'
         ? '<p class="transit-sub-note">步行路線由 <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> 提供，地圖資料 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 貢獻者</a> · <a href="https://www.openstreetmap.org/fixthemap">回報地圖問題</a></p>'
@@ -1885,7 +1887,7 @@
           class="btn-gmaps-primary"
           id="btnPrimaryDirections"
         >
-          <span>🧭 開啟 Google Maps 導航（${activeModeObj.icon}）</span>
+          <span>${t('maps')}</span>
         </a>
         <a
           href="${escapeHtml(venue.googleMapsUrl)}"
@@ -1893,7 +1895,7 @@
           rel="noopener noreferrer"
           class="btn-gmaps-secondary"
         >
-          <span>店家地標頁 ↗</span>
+          <span>${t('place')} ↗</span>
         </a>
       </div>
     `;
@@ -2117,8 +2119,8 @@
     if (dom.timeSliderWrap) dom.timeSliderWrap.classList.toggle('is-anytime', !isHourMode);
     if (dom.timeCurrentBadge) {
       dom.timeCurrentBadge.textContent = isHourMode
-        ? `${formatHourLabel(state.selectedHour)} 營業中`
-        : '任意時段 (21:00–04:00)';
+        ? `${formatHourLabel(state.selectedHour)} · ${t('open')}`
+        : `${t('anytime')} (21:00–04:00)`;
     }
 
     if (dom.timeTicks) {
@@ -2305,7 +2307,7 @@
     if (!dom.geoConsentDialog) return;
 
     // 同步次按鈕的預設捷運起點名稱（預設：捷運忠孝復興站）
-    if (dom.btnGeoConsentDecline && state.origin && state.origin.name) {
+    if (window.DaanLanguage.locale === 'zh-Hant' && dom.btnGeoConsentDecline && state.origin && state.origin.name) {
       const cleanPresetName = state.origin.name.replace(/（.*?）|\(.*?\)/g, '').trim() || '捷運忠孝復興站';
       dom.btnGeoConsentDecline.textContent = `暫不使用（先用${cleanPresetName}）`;
     }
@@ -2712,7 +2714,7 @@
   function populatePresetSelect() {
     if (!dom.presetOriginSelect) return;
     const optionsHtml = [
-      '<option value="">— 選擇大安區捷運站／商圈預設起點 —</option>',
+      `<option value="">— ${t('preset')} —</option>`,
       ...state.presets.map((p) => {
         const suffix = p.note ? ` · ${p.note}` : '';
         return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${escapeHtml(suffix)}</option>`;
@@ -3041,6 +3043,16 @@
 
   function bootstrap() {
     cacheDom();
+    window.DaanLanguage.bind(() => {
+      applyBasemapMode(state.basemapMode);
+      populatePresetSelect();
+      refreshUI();
+      if (state.selectedVenueId) updateSelectedRouteAndSheet();
+      if (state.youBikeVisible) {
+        toggleYouBikeStations();
+        toggleYouBikeStations();
+      }
+    });
     updateLiveClock();
     window.setInterval(updateLiveClock, 30000);
 

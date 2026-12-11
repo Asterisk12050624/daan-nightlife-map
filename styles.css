@@ -205,6 +205,27 @@ body[data-basemap="light"] .map-canvas {
   margin-bottom: 2px;
 }
 
+.brand-title-group {
+  min-width: 0;
+}
+
+.brand-controls {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.language-select {
+  max-width: 100%;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .brand-title {
   margin: 0;
   font-size: clamp(18px, 1.6vw, 23px);

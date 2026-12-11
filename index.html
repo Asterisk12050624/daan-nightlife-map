@@ -31,11 +31,21 @@
       <header class="brand-header">
         <div class="brand-title-group">
           <span class="brand-kicker">TAIPEI DAAN · AFTER HOURS 21:00–04:00</span>
-          <h1 class="brand-title">台北大安・深夜享樂地圖</h1>
+          <h1 class="brand-title" data-i18n="title">台北大安・深夜享樂地圖</h1>
         </div>
-        <div class="live-clock-pill" id="liveClockPill" title="目前台北時間">
+        <div class="brand-controls">
+          <select id="languageSelect" class="language-select" data-i18n-label="language" aria-label="語言">
+            <option value="zh-Hant" lang="zh-Hant">繁體中文</option>
+            <option value="en" lang="en">English</option>
+            <option value="ja" lang="ja">日本語</option>
+            <option value="ko" lang="ko">한국어</option>
+            <option value="vi" lang="vi">Tiếng Việt</option>
+            <option value="my" lang="my">မြန်မာ</option>
+          </select>
+          <div class="live-clock-pill" id="liveClockPill" title="目前台北時間">
           <span class="live-dot" aria-hidden="true"></span>
           <span id="liveClockText">--:--</span>
+        </div>
         </div>
       </header>
 
@@ -46,7 +56,7 @@
             <span class="origin-pulse-dot"></span>
           </div>
           <div class="origin-info">
-            <span class="origin-label">目前出發起點</span>
+            <span data-i18n="origin" class="origin-label">目前出發起點</span>
             <strong class="origin-name" id="currentOriginName">捷運忠孝復興站</strong>
           </div>
           <span class="origin-coords" id="currentOriginCoords">25.0416, 121.5438</span>
@@ -55,11 +65,11 @@
         <div class="origin-actions-row">
           <button type="button" class="btn-origin-action" id="btnLocateMe" title="使用瀏覽器 GPS 取得目前位置">
             <span aria-hidden="true">📍</span>
-            <span id="btnLocateMeLabel">使用目前位置</span>
+            <span data-i18n="locate" id="btnLocateMeLabel">使用目前位置</span>
           </button>
           <button type="button" class="btn-origin-action" id="btnPickOnMap" aria-pressed="false" title="點擊地圖任意位置設定自訂起點">
             <span aria-hidden="true">📌</span>
-            <span id="btnPickOnMapLabel">地圖自訂起點</span>
+            <span data-i18n="pick" id="btnPickOnMapLabel">地圖自訂起點</span>
           </button>
         </div>
 
@@ -86,7 +96,7 @@
           </svg>
           <input
             type="search"
-            id="searchInput"
+            data-i18n-placeholder="search" id="searchInput"
             class="search-input"
             placeholder="搜尋店名、商圈（東區/通化/師大）、調酒、清粥…"
             autocomplete="off"
@@ -98,19 +108,19 @@
         <!-- 四大分類膠囊 -->
         <div class="category-pills" id="categoryPills" role="tablist" aria-label="場所分類篩選">
           <button type="button" class="cat-pill is-active" data-category="all" role="tab" aria-selected="true">
-            <span>全部</span>
+            <span data-i18n="all">全部</span>
             <span class="cat-count" id="countAll">0</span>
           </button>
           <button type="button" class="cat-pill cat-supper" data-category="supper" role="tab" aria-selected="false">
-            <span>宵夜</span>
+            <span data-i18n="supper">宵夜</span>
             <span class="cat-count" id="countSupper">0</span>
           </button>
           <button type="button" class="cat-pill cat-bar" data-category="bar" role="tab" aria-selected="false">
-            <span>酒吧</span>
+            <span data-i18n="bar">酒吧</span>
             <span class="cat-count" id="countBar">0</span>
           </button>
           <button type="button" class="cat-pill cat-ktv" data-category="ktv" role="tab" aria-selected="false">
-            <span>KTV</span>
+            <span data-i18n="ktv">KTV</span>
             <span class="cat-count" id="countKtv">0</span>
           </button>
         </div>
@@ -120,14 +130,14 @@
           <div class="time-card-header">
             <div class="time-title-wrap">
               <span class="time-icon" aria-hidden="true">🕘</span>
-              <span class="time-title">深夜營業時段</span>
+              <span data-i18n="hours" class="time-title">深夜營業時段</span>
               <strong class="time-current-badge" id="timeCurrentBadge">任意時段</strong>
             </div>
             <div class="time-mode-btns">
-              <button type="button" class="btn-time-chip is-active" id="btnAnyTime" title="顯示 21:00–04:00 所有深夜場所">
+              <button type="button" class="btn-time-chip is-active" data-i18n="anytime" id="btnAnyTime" title="顯示 21:00–04:00 所有深夜場所">
                 任意時段
               </button>
-              <button type="button" class="btn-time-chip" id="btnNowTime" title="切換至深夜指定時間篩選">
+              <button type="button" class="btn-time-chip" data-i18n="specific" id="btnNowTime" title="切換至深夜指定時間篩選">
                 指定時刻
               </button>
             </div>
@@ -158,7 +168,7 @@
 
           <div class="time-transit-notice" id="sidebarMrtNotice" hidden>
             <span aria-hidden="true">🚇</span>
-            <span>午夜 00:00 後台北捷運多數班次已收班，建議改搭計程車、深夜公車或 YouBike。</span>
+            <span data-i18n="midnight">午夜 00:00 後台北捷運多數班次已收班，建議改搭計程車、深夜公車或 YouBike。</span>
           </div>
         </div>
       </search>
@@ -166,14 +176,14 @@
       <!-- 結果統計與排序切換列 -->
       <div class="list-toolbar">
         <div class="result-summary">
-          共找到 <strong id="resultCountNum">0</strong> 間深夜好去處
+          <strong id="resultCountNum">0</strong> <span data-i18n="results">間深夜好去處</span>
         </div>
         <div class="sort-control">
-          <label for="sortSelect" class="sort-label">排序</label>
+          <label for="sortSelect" class="sort-label" data-i18n="sort">排序</label>
           <select id="sortSelect" class="sort-select" aria-label="場所清單排序方式">
-            <option value="distance">距離最近</option>
-            <option value="rating">評分最高</option>
-            <option value="late">營業最晚</option>
+            <option value="distance" data-i18n="nearest">距離最近</option>
+            <option value="rating" data-i18n="rating">評分最高</option>
+            <option value="late" data-i18n="latest">營業最晚</option>
           </select>
         </div>
       </div>
@@ -212,29 +222,29 @@
       <!-- 右上角浮動地圖工具列（我的位置 / 底圖切換 / 重置視角 / 總覽） -->
       <div class="map-top-controls">
         <button type="button" class="map-ctrl-btn" id="btnFocusMyLocation" title="飛至我的目前位置（若尚未定位將立即定位）">
-          <span>我的位置</span>
+          <span data-i18n="locate">我的位置</span>
         </button>
         <button type="button" class="map-ctrl-btn" id="btnToggleBasemap" title="切換深夜暗色與街道明亮底圖">
           <span id="basemapLabel">街道明亮</span>
         </button>
         <button type="button" class="map-ctrl-btn" id="btnResetView" title="回到大安區預設中心視角">
-          <span>大安核心</span>
+          <span data-i18n="center">大安核心</span>
         </button>
         <button type="button" class="map-ctrl-btn" id="btnFitBounds" title="縮放地圖以顯示目前所有篩選場所">
-          <span>總覽標記</span>
+          <span data-i18n="overview">總覽標記</span>
         </button>
         <button type="button" class="map-ctrl-btn" id="btnYouBike" aria-pressed="false">
-          <span>YouBike 站點</span>
+          <span data-i18n="youbike">YouBike 站點</span>
         </button>
         <span id="youBikeStatus" class="youbike-status" role="status" hidden></span>
       </div>
 
       <!-- 地圖分類與交通圖例膠囊 -->
       <div class="map-legend-pill" aria-label="地圖標記圖例">
-        <span class="legend-item"><i class="legend-dot dot-origin"></i>起點</span>
-        <span class="legend-item"><i class="legend-dot dot-supper"></i>宵夜</span>
-        <span class="legend-item"><i class="legend-dot dot-bar"></i>酒吧</span>
-        <span class="legend-item"><i class="legend-dot dot-ktv"></i>KTV</span>
+        <span class="legend-item"><i class="legend-dot dot-origin"></i><span data-i18n="origin">起點</span></span>
+        <span class="legend-item"><i class="legend-dot dot-supper"></i><span data-i18n="supper">宵夜</span></span>
+        <span class="legend-item"><i class="legend-dot dot-bar"></i><span data-i18n="bar">酒吧</span></span>
+        <span class="legend-item"><i class="legend-dot dot-ktv"></i><span data-i18n="ktv">KTV</span></span>
       </div>
 
       <!-- 浮動場所詳情與 4 種交通方式到達時間比較卡片 -->
@@ -257,15 +267,15 @@
     <nav class="mobile-view-switcher" aria-label="切換手機版檢視模式">
       <button type="button" class="mobile-switch-btn is-active" data-view="split">
         <span aria-hidden="true">🌗</span>
-        <span>雙欄預覽</span>
+        <span data-i18n="split">雙欄預覽</span>
       </button>
       <button type="button" class="mobile-switch-btn" data-view="map">
         <span aria-hidden="true">🗺️</span>
-        <span>全幅地圖</span>
+        <span data-i18n="map">全幅地圖</span>
       </button>
       <button type="button" class="mobile-switch-btn" data-view="list">
         <span aria-hidden="true">📋</span>
-        <span>場所清單 (<span id="mobileCountBadge">0</span>)</span>
+        <span><span data-i18n="list">場所清單</span> (<span id="mobileCountBadge">0</span>)</span>
       </button>
     </nav>
   </div>
@@ -284,8 +294,8 @@
       </div>
 
       <span class="geo-consent-kicker">DEVICE LOCATION · 定位授權徵詢</span>
-      <h2 class="geo-consent-title" id="geoConsentTitle">使用您的裝置位置規劃深夜動線？</h2>
-      <p class="geo-consent-desc" id="geoConsentDesc">
+      <h2 class="geo-consent-title" data-i18n="consentTitle" id="geoConsentTitle">使用您的裝置位置規劃深夜動線？</h2>
+      <p class="geo-consent-desc" data-i18n="consentDesc" id="geoConsentDesc">
         開啟裝置定位後，地圖會自動以您的目前位置為起點，即時計算前往大安區宵夜、酒吧與 KTV 的步行、YouBike、計程車與大眾運輸時間；座標僅在本機瀏覽器運算，不會上傳儲存。
       </p>
 
@@ -299,10 +309,10 @@
       <p class="geo-consent-hint" id="geoConsentContextHint" hidden></p>
 
       <div class="geo-consent-actions">
-        <button type="button" class="btn-geo-accept" id="btnGeoConsentAccept" autofocus>
+        <button type="button" class="btn-geo-accept" data-i18n="consentYes" id="btnGeoConsentAccept" autofocus>
           📍 同意並使用我的位置
         </button>
-        <button type="button" class="btn-geo-decline" id="btnGeoConsentDecline">
+        <button type="button" class="btn-geo-decline" data-i18n="consentNo" id="btnGeoConsentDecline">
           暫不使用（先用捷運忠孝復興站）
         </button>
       </div>
@@ -332,6 +342,7 @@
   <script src="./api/routing-service.js"></script>
 
   <!-- 應用邏輯與多交通方式到達時間引擎 -->
+  <script src="./i18n.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
