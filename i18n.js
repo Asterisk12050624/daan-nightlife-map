@@ -58,6 +58,9 @@
     inactive: ['暫停營運','Out of service','休止中','운영 중단','Tạm ngừng','ယာယီရပ်နားထားသည်'],
     updated: ['更新','Updated','更新','업데이트','Cập nhật','အပ်ဒိတ်'],
     routeNote: ['路線與時間為估算，請確認末班車。','Route and duration are estimates. Check the last train.','ルートと所要時間は目安です。終電をご確認ください。','경로와 시간은 예상치입니다. 막차를 확인하세요.','Lộ trình và thời gian chỉ là ước tính. Hãy kiểm tra chuyến cuối.','လမ်းကြောင်းနှင့် အချိန်မှာ ခန့်မှန်းချက်ဖြစ်သည်။ နောက်ဆုံးရထားကို စစ်ဆေးပါ။'],
+    stationPair: ['{start}上車 · {end}下車','Board at {start} · Exit at {end}','{start}で乗車 · {end}で下車','{start}에서 승차 · {end}에서 하차','Lên tại {start} · Xuống tại {end}','{start} မှစီးပါ · {end} တွင် ဆင်းပါ'],
+    sameStation: ['{station}出站步行 · 同站免搭乘','Walk from {station} · No train needed','{station}から徒歩 · 乗車不要','{station}에서 도보 · 탑승 불필요','Đi bộ từ {station} · Không cần đi tàu','{station} မှ လမ်းလျှောက်ပါ · ရထားစီးရန် မလိုပါ'],
+    highlight: ['店家特色','What to try','おすすめ','추천 메뉴 및 특징','Gợi ý trải nghiệm','အကြံပြုချက်'],
     midnight: ['午夜後許多捷運班次已收班。','Many metro services end after midnight.','深夜0時以降は多くの地下鉄が運行を終了します。','자정 이후에는 많은 지하철 운행이 종료됩니다.','Nhiều tuyến metro ngừng chạy sau nửa đêm.','သန်းခေါင်ကျော်လျှင် မက်ထရိုလိုင်းအများစု ရပ်နားသည်။'],
     estimate: ['估算','Estimate','目安','예상','Ước tính','ခန့်မှန်းချက်'],
     road: ['路網路線','Street route','道路ルート','도로 경로','Tuyến đường','လမ်းကွန်ရက်'],
@@ -88,8 +91,78 @@
     });
   }
 
+  // English names follow the Taipei Metro route map. Other labels use local spellings or phonetic forms.
+  const stations = {
+    忠孝新生: ['Zhongxiao Xinsheng','忠孝新生','중샤오신성','Trung Hiếu Tân Sinh','ကျုံးရှောင် ရှင်းရှန်း'],
+    忠孝復興: ['Zhongxiao Fuxing','忠孝復興','중샤오푸싱','Trung Hiếu Phục Hưng','ကျုံးရှောင် ဖူရှင်း'],
+    忠孝敦化: ['Zhongxiao Dunhua','忠孝敦化','중샤오둔화','Trung Hiếu Đôn Hóa','ကျုံးရှောင် တွန်းဟွာ'],
+    國父紀念館: ['Sun Yat-Sen Memorial Hall','国父紀念館','국부기념관','Nhà tưởng niệm Tôn Trung Sơn','ဆွန်ယက်ဆင် အထိမ်းအမှတ်ခန်းမ'],
+    科技大樓: ['Technology Building','科技大楼','과기대루','Tòa nhà Công nghệ','နည်းပညာ အဆောက်အအုံ'],
+    大安: ['Daan','大安','다안','Đại An','တာအန်း'],
+    南京復興: ['Nanjing Fuxing','南京復興','난징푸싱','Nam Kinh Phục Hưng','နန်ကျင်း ဖူရှင်း'],
+    中正紀念堂: ['Chiang Kai-Shek Memorial Hall','中正紀念堂','중정기념당','Nhà tưởng niệm Tưởng Giới Thạch','ချန်ကေရှိတ် အထိမ်းအမှတ်ခန်းမ'],
+    東門: ['Dongmen','東門','둥먼','Đông Môn','တုန်းမန်'],
+    大安森林公園: ['Daan Park','大安森林公園','다안 삼림공원','Công viên Đại An','တာအန်း ပန်းခြံ'],
+    信義安和: ['Xinyi Anhe','信義安和','신이안허','Tín Nghĩa An Hòa','ရှင်းယီ အန်းဟယ်'],
+    古亭: ['Guting','古亭','구팅','Cổ Đình','ကူးထင်း'],
+    松江南京: ['Songjiang Nanjing','松江南京','쑹장난징','Tùng Giang Nam Kinh','စုန်းကျန်း နန်ကျင်း'],
+    公館: ['Gongguan','公館','궁관','Công Quán','ကုန်းကွမ်'],
+    台電大樓: ['Taipower Building','台電大楼','타이뎬다러우','Tòa nhà Điện lực Đài Loan','ထိုင်ပေါဝါ အဆောက်အအုံ'],
+    小南門: ['Xiaonanmen','小南門','샤오난먼','Tiểu Nam Môn','ရှောင်နန်မန်'],
+    西門: ['Ximen','西門','시먼','Tây Môn','ရှီးမန်'],
+    北門: ['Beimen','北門','베이먼','Bắc Môn','ပေမန်'],
+    中山: ['Zhongshan','中山','중산','Trung Sơn','ကျုံးရှန်း'],
+    頂埔: ['Dingpu','頂埔','딩푸','Đỉnh Bộ','တင်းဖူ'],
+    亞東醫院: ['Far Eastern Hospital','亜東医院','야둥병원','Bệnh viện Á Đông','အရှေ့ဖျား ဆေးရုံ'],
+    南港展覽館: ['Taipei Nangang Exhibition Center','南港展覧館','난강전람관','Trung tâm triển lãm Nam Cảng','နန်ကန်း ပြပွဲစင်တာ'],
+    動物園: ['Taipei Zoo','動物園','타이베이 동물원','Sở thú Đài Bắc','ထိုင်ပေ တိရစ္ဆာန်ရုံ'],
+    淡水: ['Tamsui','淡水','단수이','Đạm Thủy','တန်ရွှေ'],
+    北投: ['Beitou','北投','베이터우','Bắc Đầu','ပေထို'],
+    象山: ['Xiangshan','象山','샹산','Tượng Sơn','ရှန်းရှန်း'],
+    廣慈奉天宮: ['Guangci/Fengtian Temple','広慈・奉天宮','광츠·펑톈궁','Quảng Từ / đền Phụng Thiên','ကွမ်စစ် / ဖုန်းထျန်း ဘုရားကျောင်း'],
+    南勢角: ['Nanshijiao','南勢角','난스자오','Nam Thế Giác','နန်ရှစ်ကျောင်'],
+    迴龍: ['Huilong','迴龍','후이룽','Hồi Long','ဟွေလုံ'],
+    蘆洲: ['Luzhou','蘆洲','루저우','Lô Châu','လူကျိုး'],
+    新店: ['Xindian','新店','신뎬','Tân Điếm','ရှင်းတျန်'],
+    松山: ['Songshan','松山','쑹산','Tùng Sơn','စုန်းရှန်း'],
+  };
+  const lines = {
+    板南線: ['Bannan Line','板南線','반난선','Tuyến Bản Nam','ပန်နန်လိုင်း'],
+    文湖線: ['Wenhu Line','文湖線','원후선','Tuyến Văn Hồ','ဝန်ဟူလိုင်း'],
+    淡水信義線: ['Tamsui–Xinyi Line','淡水信義線','단수이신이선','Tuyến Đạm Thủy – Tín Nghĩa','တန်ရွှေ–ရှင်းယီလိုင်း'],
+    中和新蘆線: ['Zhonghe–Xinlu Line','中和新蘆線','중허신루선','Tuyến Trung Hòa – Tân Lô','ကျုံးဟယ်–ရှင်းလူလိုင်း'],
+    松山新店線: ['Songshan–Xindian Line','松山新店線','쑹산신뎬선','Tuyến Tùng Sơn – Tân Điếm','စုန်းရှန်း–ရှင်းတျန်လိုင်း'],
+  };
+
+  function stationName(name, signed = true) {
+    if (locale === 'zh-Hant') return name;
+    const key = name.replace(/^捷運/, '').replace(/（.*?）|\(.*?\)/g, '').trim().replace(/站$/, '');
+    const index = locales.indexOf(locale) - 1;
+    const label = stations[key]?.[index];
+    if (!label) return name;
+    const localized = [label + ' Station', label + '駅', label + '역', 'Ga ' + label, label + ' ဘူတာ'][index];
+    return signed && locale !== 'ja' ? localized + '（' + key + '）' : localized;
+  }
+
+  function metroDirection(direction) {
+    if (locale === 'zh-Hant') return direction;
+    return direction.split('／').map((name) => stationName(name, false)).join(' / ');
+  }
+
+  function metroLine(name) {
+    return lines[name]?.[locales.indexOf(locale) - 1] || name;
+  }
+
+  function venueText(venue, key) {
+    return window.DAAN_VENUE_TRANSLATIONS?.[locale]?.[venue.id]?.[key] || venue[key];
+  }
+
   window.DaanLanguage = {
     t,
+    stationName,
+    metroDirection,
+    metroLine,
+    venueText,
     get locale() { return locale; },
     bind(onChange) {
       const select = document.getElementById('languageSelect');

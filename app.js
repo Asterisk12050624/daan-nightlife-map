@@ -169,7 +169,7 @@
      ======================================================================== */
 
   const dom = {};
-  const { t } = window.DaanLanguage;
+  const { t, stationName, metroLine, metroDirection, venueText } = window.DaanLanguage;
 
   function cacheDom() {
     dom.liveClockText = document.getElementById('liveClockText');
@@ -909,7 +909,7 @@
     const minutes = Number.isFinite(route?.durationSeconds)
       ? Math.max(1, Math.round(route.durationSeconds / 60))
       : walk.minutes;
-    const stationName = station.name.replace(/（.*?）|\(.*?\)/g, '');
+    const arrivalName = stationName(station.name);
     const entryMinutes = trip?.segments.length
       ? Math.ceil(haversineKm(trip.origin.lat, trip.origin.lng, trip.start.lat, trip.start.lng) * 1.25 / 4.6 * 60)
       : 0;
@@ -919,7 +919,9 @@
       icon: '捷',
       title: t('metro'),
       etaText: t('aboutMinutes', { n: minutes + entryMinutes + rideMinutes }),
-      note: rideMinutes ? `${trip.start.name}上車 · ${stationName}下車` : `${stationName}出站步行 · 同站免搭乘`,
+      note: rideMinutes
+        ? t('stationPair', { start: stationName(trip.start.name), end: arrivalName })
+        : t('sameStation', { station: arrivalName }),
       exitMinutes: minutes,
       gmapsUrl: rideMinutes ? buildGoogleMapsDirUrl(trip.origin, venue, 'transit') : walk.gmapsUrl,
     };
@@ -1250,7 +1252,7 @@
     }
 
     state.originMarker.setTooltipContent(
-      `<strong>出發點：${escapeHtml(state.origin.name)}</strong><br/><span style="color:#94a3b8;font-size:11px;">可拖曳藍點微調位置</span>`
+      `<strong>${escapeHtml(t('from', { station: stationName(state.origin.name) }))}</strong><br/><span style="color:#94a3b8;font-size:11px;">可拖曳藍點微調位置</span>`
     );
   }
 
@@ -1365,7 +1367,7 @@
         const boarding = segment.stops[0];
         L.circleMarker([boarding.lat, boarding.lng], {
           radius: 6, color: '#fff', fillColor: segment.line.color, fillOpacity: 1,
-        }).bindTooltip(escapeHtml(boarding.name)).addTo(state.routeLayerGroup);
+        }).bindTooltip(escapeHtml(stationName(boarding.name))).addTo(state.routeLayerGroup);
       }
     }
 
@@ -1406,7 +1408,7 @@
         fillColor: routeColor,
         fillOpacity: 1,
       })
-        .bindTooltip(escapeHtml(station.name), { permanent: true, direction: 'top' })
+        .bindTooltip(escapeHtml(stationName(station.name)), { permanent: true, direction: 'top' })
         .addTo(state.routeLayerGroup);
     }
 
@@ -1511,6 +1513,8 @@
       venue.address,
       venue.highlight,
       venue.description,
+      venueText(venue, 'description'),
+      venueText(venue, 'highlight'),
       ...(venue.tags || []),
     ]
       .join(' ')
@@ -1645,7 +1649,7 @@
           .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
           .join('');
 
-        const summaryLine = venue.highlight || venue.description || venue.address;
+        const summaryLine = venueText(venue, 'highlight') || venueText(venue, 'description') || venue.address;
 
         return `
           <article
@@ -1671,7 +1675,7 @@
 
             <div class="venue-hours-row">
               <span class="status-pill ${statusClass}">● ${escapeHtml(openState.badgeText)}</span>
-              <span class="hours-text">${escapeHtml(venue.hoursText)}</span>
+              <span class="hours-text">${escapeHtml(venueText(venue, 'hoursText'))}</span>
             </div>
 
             <p class="venue-highlight-line">${escapeHtml(summaryLine)}</p>
@@ -1827,7 +1831,7 @@
         <div class="detail-meta-row">
           <span>📍 ${escapeHtml(venue.area)}</span>
           <span>·</span>
-          <span>🕒 ${escapeHtml(venue.hoursText)}</span>
+          <span>🕒 ${escapeHtml(venueText(venue, 'hoursText'))}</span>
         </div>
       </div>
 
@@ -1836,12 +1840,12 @@
         <span>${escapeHtml(venue.address)}</span>
       </div>
 
-      ${venue.description ? `<p class="detail-desc">${escapeHtml(venue.description)}</p>` : ''}
+      ${venue.description ? `<p class="detail-desc">${escapeHtml(venueText(venue, 'description'))}</p>` : ''}
 
       ${
         venue.highlight
           ? `<div class="detail-highlight-box detail-highlight-box--${meta.key}">
-              <strong>✨ ${escapeHtml(meta.highlightLabel)}：</strong>${escapeHtml(venue.highlight)}
+              <strong>${escapeHtml(window.DaanLanguage.locale === 'zh-Hant' ? meta.highlightLabel : t('highlight'))} · </strong>${escapeHtml(venueText(venue, 'highlight'))}
              </div>`
           : ''
       }
@@ -1849,7 +1853,7 @@
       ${tagsHtml ? `<div class="venue-tags-row">${tagsHtml}</div>` : ''}
 
       <div class="transit-section-header">
-        <h3 class="transit-section-title">${escapeHtml(isStationWalk ? t('route') : t('from', { station: state.origin.name }))}</h3>
+        <h3 class="transit-section-title">${escapeHtml(isStationWalk ? t('route') : t('from', { station: stationName(state.origin.name) }))}</h3>
         <span class="route-source-badge ${sourceBadgeMeta.cls}">
           ${sourceBadgeMeta.label} · ${escapeHtml(activeDistText)}
         </span>
@@ -1862,16 +1866,16 @@
       </div>
       ${isStationWalk ? `
         <ol class="metro-itinerary" aria-label="捷運搭乘步驟">
-          ${metroTrip.segments.length ? `<li>${escapeHtml(t('boarding', { station: metroTrip.start.name }))}</li>` : ''}
+          ${metroTrip.segments.length ? `<li>${escapeHtml(t('boarding', { station: stationName(metroTrip.start.name) }))}</li>` : ''}
           ${metroTrip.segments.map((segment, index) => `
             <li style="border-inline-start: 2px solid ${segment.line.color}; padding-inline-start: 6px">
               ${index ? `<strong>${t('transfer')}</strong> · ` : ''}
               ${escapeHtml(t('ride', {
-                line: segment.line.name, direction: segment.line.toward[segment.direction > 0 ? 1 : 0],
-                start: segment.stops[0].name, end: segment.stops.at(-1).name, stops: segment.stops.length - 1,
+                line: metroLine(segment.line.name), direction: metroDirection(segment.line.toward[segment.direction > 0 ? 1 : 0]),
+                start: stationName(segment.stops[0].name), end: stationName(segment.stops.at(-1).name), stops: segment.stops.length - 1,
               }))}
             </li>`).join('')}
-          <li>${escapeHtml(t('exit', { station: metroTrip.end.name, n: activeModeObj.exitMinutes }))}</li>
+          <li>${escapeHtml(t('exit', { station: stationName(metroTrip.end.name), n: activeModeObj.exitMinutes }))}</li>
         </ol>
         <p class="transit-sub-note">${t('routeNote')}</p>
       ` : ''}
@@ -2135,7 +2139,7 @@
     }
 
     // 同步起點顯示
-    if (dom.currentOriginName) dom.currentOriginName.textContent = state.origin.name;
+    if (dom.currentOriginName) dom.currentOriginName.textContent = stationName(state.origin.name);
     if (dom.currentOriginCoords) {
       dom.currentOriginCoords.textContent = `${state.origin.lat.toFixed(4)}, ${state.origin.lng.toFixed(4)}`;
     }
@@ -2716,8 +2720,8 @@
     const optionsHtml = [
       `<option value="">— ${t('preset')} —</option>`,
       ...state.presets.map((p) => {
-        const suffix = p.note ? ` · ${p.note}` : '';
-        return `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${escapeHtml(suffix)}</option>`;
+        const suffix = window.DaanLanguage.locale === 'zh-Hant' && p.note ? ` · ${p.note}` : '';
+        return `<option value="${escapeHtml(p.id)}">${escapeHtml(stationName(p.name))}${escapeHtml(suffix)}</option>`;
       }),
     ].join('');
     dom.presetOriginSelect.innerHTML = optionsHtml;
