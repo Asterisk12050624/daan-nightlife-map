@@ -1154,9 +1154,27 @@ body[data-basemap="light"] .map-canvas {
   border-radius: 5px;
   background: #21192b;
   color: #ffdc84;
-  font-size: 9px;
-  font-weight: 800;
   box-shadow: 0 1px 4px #0009;
+}
+
+.map-icon-library {
+  position: absolute;
+}
+
+.map-symbol {
+  width: 1.2em;
+  height: 1.2em;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.youbike-marker .map-symbol {
+  width: 16px;
+  height: 16px;
 }
 
 .map-ctrl-btn.is-located {
@@ -1176,6 +1194,8 @@ body[data-basemap="light"] .map-canvas {
   left: 16px;
   z-index: 550;
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: calc(100% - 32px);
   align-items: center;
   gap: 12px;
   padding: 7px 13px;
@@ -1195,6 +1215,10 @@ body[data-basemap="light"] .map-canvas {
   gap: 5px;
 }
 
+.legend-item[hidden] {
+  display: none;
+}
+
 .legend-dot {
   width: 9px;
   height: 9px;
@@ -1206,17 +1230,17 @@ body[data-basemap="light"] .map-canvas {
   background: var(--color-origin);
   box-shadow: 0 0 6px var(--color-origin);
 }
-.dot-supper {
-  background: var(--color-supper);
-  box-shadow: 0 0 6px var(--color-supper);
+.legend-supper .map-symbol {
+  color: #ffc17b;
 }
-.dot-bar {
-  background: var(--color-bar);
-  box-shadow: 0 0 6px var(--color-bar);
+.legend-bar .map-symbol {
+  color: var(--neon-pink);
 }
-.dot-ktv {
-  background: var(--color-ktv);
-  box-shadow: 0 0 6px var(--color-ktv);
+.legend-ktv .map-symbol {
+  color: var(--neon-cyan);
+}
+.legend-bike .map-symbol {
+  color: #ffdc84;
 }
 
 /* ==========================================================================
@@ -1235,8 +1259,7 @@ body[data-basemap="light"] .map-canvas {
   border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 17px;
   background: #191121;
   color: var(--pin-accent);
   border: 1px solid var(--pin-accent);

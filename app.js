@@ -65,21 +65,18 @@
     supper: {
       key: 'supper',
       label: '宵夜',
-      markerLabel: '宵',
       color: '#FF9F43',
       highlightLabel: '招牌必點',
     },
     bar: {
       key: 'bar',
       label: '酒吧',
-      markerLabel: '酒',
       color: '#E84393',
       highlightLabel: '微醺亮點',
     },
     ktv: {
       key: 'ktv',
       label: 'KTV',
-      markerLabel: '唱',
       color: '#00D2D3',
       highlightLabel: '歡唱特色',
     },
@@ -215,6 +212,7 @@
     dom.btnFitBounds = document.getElementById('btnFitBounds');
     dom.btnYouBike = document.getElementById('btnYouBike');
     dom.youBikeStatus = document.getElementById('youBikeStatus');
+    dom.youBikeLegend = document.getElementById('youBikeLegend');
 
     dom.detailSheet = document.getElementById('detailSheet');
     dom.btnCloseDetail = document.getElementById('btnCloseDetail');
@@ -1022,6 +1020,7 @@
     dom.btnYouBike.setAttribute('aria-pressed', String(visible));
     dom.youBikeStatus.hidden = !visible;
     if (!visible) {
+      dom.youBikeLegend.hidden = true;
       state.youBikeRequest?.abort();
       state.youBikeRequest = null;
       if (state.youBikeLayer) state.youBikeLayer.remove();
@@ -1051,7 +1050,7 @@
       const layer = L.layerGroup();
       const icon = L.divIcon({
         className: 'youbike-marker',
-        html: '<span aria-hidden="true">YB</span>',
+        html: mapSymbol('bike'),
         iconSize: [24, 24],
         iconAnchor: [12, 12],
         popupAnchor: [0, -10],
@@ -1072,6 +1071,7 @@
         `).addTo(layer);
       }
       state.youBikeLayer = layer.addTo(state.map);
+      dom.youBikeLegend.hidden = false;
       dom.youBikeStatus.textContent = t('bikeCount', { n: stations.length });
     } catch (_error) {
       if (state.youBikeRequest !== request) return;
@@ -1256,6 +1256,10 @@
     );
   }
 
+  function mapSymbol(category) {
+    return `<svg class="map-symbol" aria-hidden="true"><use href="#map-icon-${category}"></use></svg>`;
+  }
+
   function createVenueDivIcon(venue, isSelected, isOpenAtFilter) {
     const meta = CATEGORY_META[venue.category] || CATEGORY_META.supper;
     const classes = [
@@ -1275,7 +1279,7 @@
       className: 'daan-marker-wrapper',
       iconSize: [36, 36],
       iconAnchor: [18, 18],
-      html: `<div class="${classes}"><span aria-hidden="true">${meta.markerLabel}</span>${labelHtml}</div>`,
+      html: `<div class="${classes}">${mapSymbol(meta.key)}${labelHtml}</div>`,
     });
   }
 

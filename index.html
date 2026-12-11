@@ -24,6 +24,23 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body data-mobile-view="split">
+  <svg class="map-icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <symbol id="map-icon-supper" viewBox="0 0 24 24">
+      <path d="M3 12h18a7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7ZM9 21h6M7 9l2-5m3 5 2-6m3 6 2-5"/>
+    </symbol>
+    <symbol id="map-icon-bar" viewBox="0 0 24 24">
+      <path d="M3 4h18l-9 10L3 4Zm3 4h12m-6 6v6m-4 0h8"/>
+    </symbol>
+    <symbol id="map-icon-ktv" viewBox="0 0 24 24">
+      <rect x="9" y="3" width="6" height="12" rx="3"/>
+      <path d="M6 11v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/>
+    </symbol>
+    <symbol id="map-icon-bike" viewBox="0 0 24 24">
+      <circle cx="5" cy="17" r="4"/>
+      <circle cx="19" cy="17" r="4"/>
+      <path d="m5 17 4-7 4 7H5m8 0 4-9m2 9-3-12h3M7 10h4"/>
+    </symbol>
+  </svg>
   <div class="app-shell">
     <!-- 左側主控與探索清單面板 (Google Maps 深夜玻璃質感側欄) -->
     <aside class="sidebar-panel" id="sidebarPanel" aria-label="探索篩選與場所清單">
@@ -242,9 +259,10 @@
       <!-- 地圖分類與交通圖例膠囊 -->
       <div class="map-legend-pill" aria-label="地圖標記圖例">
         <span class="legend-item"><i class="legend-dot dot-origin"></i><span data-i18n="origin">起點</span></span>
-        <span class="legend-item"><i class="legend-dot dot-supper"></i><span data-i18n="supper">宵夜</span></span>
-        <span class="legend-item"><i class="legend-dot dot-bar"></i><span data-i18n="bar">酒吧</span></span>
-        <span class="legend-item"><i class="legend-dot dot-ktv"></i><span data-i18n="ktv">KTV</span></span>
+        <span class="legend-item legend-supper"><svg class="map-symbol" aria-hidden="true"><use href="#map-icon-supper"></use></svg><span data-i18n="supper">宵夜</span></span>
+        <span class="legend-item legend-bar"><svg class="map-symbol" aria-hidden="true"><use href="#map-icon-bar"></use></svg><span data-i18n="bar">酒吧</span></span>
+        <span class="legend-item legend-ktv"><svg class="map-symbol" aria-hidden="true"><use href="#map-icon-ktv"></use></svg><span data-i18n="ktv">KTV</span></span>
+        <span class="legend-item legend-bike" id="youBikeLegend" hidden><svg class="map-symbol" aria-hidden="true"><use href="#map-icon-bike"></use></svg><span data-i18n="youbike">YouBike 站點</span></span>
       </div>
 
       <!-- 浮動場所詳情與 4 種交通方式到達時間比較卡片 -->
