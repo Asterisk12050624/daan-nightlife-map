@@ -52,11 +52,9 @@
 
   const BASEMAP_MODES = {
     dark: {
-      toggleIcon: '☀️',
       toggleLabel: '街道明亮',
     },
     light: {
-      toggleIcon: '🌙',
       toggleLabel: '深夜暗色',
     },
   };
@@ -67,21 +65,21 @@
     supper: {
       key: 'supper',
       label: '宵夜',
-      emoji: '🍜',
+      markerLabel: '宵',
       color: '#FF9F43',
       highlightLabel: '招牌必點',
     },
     bar: {
       key: 'bar',
       label: '酒吧',
-      emoji: '🍸',
+      markerLabel: '酒',
       color: '#E84393',
       highlightLabel: '微醺亮點',
     },
     ktv: {
       key: 'ktv',
       label: 'KTV',
-      emoji: '🎤',
+      markerLabel: '唱',
       color: '#00D2D3',
       highlightLabel: '歡唱特色',
     },
@@ -211,7 +209,6 @@
     dom.btnCancelPick = document.getElementById('btnCancelPick');
     dom.btnFocusMyLocation = document.getElementById('btnFocusMyLocation');
     dom.btnToggleBasemap = document.getElementById('btnToggleBasemap');
-    dom.basemapIcon = document.getElementById('basemapIcon');
     dom.basemapLabel = document.getElementById('basemapLabel');
     dom.btnResetView = document.getElementById('btnResetView');
     dom.btnFitBounds = document.getElementById('btnFitBounds');
@@ -637,9 +634,9 @@
     const modes = {
       walking: {
         mode: 'walking',
-        icon: '🚶',
+        icon: '步',
         title: '步行前往',
-        shortLabel: `🚶 ${walkMin}分`,
+        shortLabel: `步行 ${walkMin}分`,
         minutes: walkMin,
         etaText: `${walkMin} 分鐘`,
         distanceKm: roadKm,
@@ -652,9 +649,9 @@
       },
       bicycling: {
         mode: 'bicycling',
-        icon: '🚲',
+        icon: '騎',
         title: 'YouBike / 單車',
-        shortLabel: `🚲 ${bikeMin}分`,
+        shortLabel: `單車 ${bikeMin}分`,
         minutes: bikeMin,
         etaText: `${bikeMin} 分鐘`,
         distanceKm: roadKm,
@@ -667,9 +664,9 @@
       },
       driving: {
         mode: 'driving',
-        icon: '🛵',
+        icon: '車',
         title: '機車 / 計程車',
-        shortLabel: `🛵 ${driveMin}分`,
+        shortLabel: `乘車 ${driveMin}分`,
         minutes: driveMin,
         etaText: `${driveMin} 分鐘`,
         distanceKm: roadKm,
@@ -682,9 +679,9 @@
       },
       transit: {
         mode: 'transit',
-        icon: '🚇',
+        icon: '捷',
         title: '大眾運輸',
-        shortLabel: `🚇 ${transitMin}分`,
+        shortLabel: `捷運 ${transitMin}分`,
         minutes: transitMin,
         etaText: isAfterMidnight ? `約 ${transitMin} 分*` : `${transitMin} 分鐘`,
         distanceKm: roadKm,
@@ -728,7 +725,7 @@
         const wSteps = Math.max(80, Math.round((wKm * 1315) / 10) * 10);
         modes.walking.minutes = gw.minutes;
         modes.walking.etaText = gw.text || `${gw.minutes} 分鐘`;
-        modes.walking.shortLabel = `🚶 ${gw.minutes}分`;
+        modes.walking.shortLabel = `步行 ${gw.minutes}分`;
         modes.walking.distanceKm = wKm;
         modes.walking.note = `約 ${wSteps.toLocaleString('zh-TW')} 步 · Google 真實步行路徑 (${formatRoadKmText(wKm)})`;
         modes.walking.isGoogleLive = true;
@@ -739,7 +736,7 @@
         const bKm = Number.isFinite(gb.distanceKm) ? gb.distanceKm : roadKm;
         modes.bicycling.minutes = gb.minutes;
         modes.bicycling.etaText = gb.text || `${gb.minutes} 分鐘`;
-        modes.bicycling.shortLabel = `🚲 ${gb.minutes}分`;
+        modes.bicycling.shortLabel = `單車 ${gb.minutes}分`;
         modes.bicycling.distanceKm = bKm;
         modes.bicycling.note = `Google 單車路線 ${formatRoadKmText(bKm)}（另建議預留 2 分鐘借還車）`;
         modes.bicycling.isGoogleLive = true;
@@ -751,7 +748,7 @@
         const gFare = estimateTaipeiTaxiFare(dKm, effectiveHour);
         modes.driving.minutes = gd.minutes;
         modes.driving.etaText = gd.text || `${gd.minutes} 分鐘`;
-        modes.driving.shortLabel = `🛵 ${gd.minutes}分`;
+        modes.driving.shortLabel = `乘車 ${gd.minutes}分`;
         modes.driving.distanceKm = dKm;
         modes.driving.inTraffic = Boolean(gd.inTraffic);
         modes.driving.note = `${gd.inTraffic ? 'Google 即時路況 · ' : 'Google 道路估算 · '}${gFare.label}`;
@@ -764,7 +761,7 @@
         if (gt.unavailable === true) {
           modes.transit.minutes = null;
           modes.transit.etaText = gt.text || '無班次';
-          modes.transit.shortLabel = '🚇 無班次';
+          modes.transit.shortLabel = '捷運 無班次';
           modes.transit.unavailable = true;
           modes.transit.lines = [];
           modes.transit.reason =
@@ -777,7 +774,7 @@
           const tKm = Number.isFinite(gt.distanceKm) ? gt.distanceKm : roadKm;
           modes.transit.minutes = gt.minutes;
           modes.transit.etaText = gt.text || `${gt.minutes} 分鐘`;
-          modes.transit.shortLabel = `🚇 ${gt.minutes}分`;
+          modes.transit.shortLabel = `捷運 ${gt.minutes}分`;
           modes.transit.distanceKm = tKm;
           modes.transit.unavailable = false;
           modes.transit.lines = gLines;
@@ -918,7 +915,7 @@
     const rideMinutes = trip?.segments.length ? trip.rideMinutes + 4 : 0;
     return {
       ...walk,
-      icon: '🚇',
+      icon: '捷',
       title: '捷運＋步行',
       etaText: `約 ${minutes + entryMinutes + rideMinutes} 分鐘`,
       note: rideMinutes ? `${trip.start.name}上車 · ${stationName}下車` : `${stationName}出站步行 · 同站免搭乘`,
@@ -966,7 +963,6 @@
     state.basemapMode = mode === 'light' ? 'light' : 'dark';
     const cfg = BASEMAP_MODES[state.basemapMode];
     document.body.setAttribute('data-basemap', state.basemapMode);
-    if (dom.basemapIcon) dom.basemapIcon.textContent = cfg.toggleIcon;
     if (dom.basemapLabel) dom.basemapLabel.textContent = cfg.toggleLabel;
   }
 
@@ -1052,7 +1048,7 @@
       const layer = L.layerGroup();
       const icon = L.divIcon({
         className: 'youbike-marker',
-        html: '<span aria-hidden="true">🚲</span>',
+        html: '<span aria-hidden="true">YB</span>',
         iconSize: [24, 24],
         iconAnchor: [12, 12],
         popupAnchor: [0, -10],
@@ -1276,7 +1272,7 @@
       className: 'daan-marker-wrapper',
       iconSize: [36, 36],
       iconAnchor: [18, 18],
-      html: `<div class="${classes}"><span>${meta.emoji}</span>${labelHtml}</div>`,
+      html: `<div class="${classes}"><span aria-hidden="true">${meta.markerLabel}</span>${labelHtml}</div>`,
     });
   }
 
@@ -1291,13 +1287,14 @@
       const isSelected = venue.id === state.selectedVenueId;
       const marker = L.marker([venue.lat, venue.lng], {
         icon: createVenueDivIcon(venue, isSelected, openState.isOpen),
+        title: venue.name,
         zIndexOffset: isSelected ? 800 : 100,
       });
 
       const meta = CATEGORY_META[venue.category] || CATEGORY_META.supper;
       const tooltipHtml = `
         <div>
-          <strong>${meta.emoji} ${escapeHtml(venue.name)}</strong>
+          <strong>${escapeHtml(venue.name)}</strong>
           <div style="color:#94a3b8;font-size:11px;margin-top:2px;">
             ${escapeHtml(venue.area)} · ★ ${venue.rating.toFixed(1)} · 距離 ${escapeHtml(item.travel.roadKmText)}
           </div>
@@ -1314,6 +1311,7 @@
       });
 
       marker.addTo(state.markersLayer);
+      marker.getElement()?.setAttribute('aria-label', venue.name);
       state.markerMap.set(venue.id, marker);
     });
   }
@@ -1424,7 +1422,7 @@
       iconAnchor: [80, 14],
       html: `
         <div class="route-eta-pill" style="border-color:${routeColor};">
-          <span>${trip ? `🚶 出站 ${modeObj.exitMinutes} 分` : `${modeObj.icon} ${escapeHtml(modeObj.etaText)}`}</span>
+          <span>${trip ? `步行 出站 ${modeObj.exitMinutes} 分` : `${modeObj.icon} ${escapeHtml(modeObj.etaText)}`}</span>
           <span style="opacity:0.5;">|</span>
           <span>${isEstimated ? '估算 · ' : ''}${escapeHtml(modeDistText)}</span>
         </div>
@@ -1659,7 +1657,7 @@
             <div class="venue-card-top">
               <div class="venue-title-wrap">
                 <div class="venue-cat-row">
-                  <span class="cat-badge cat-badge--${meta.key}">${meta.emoji} ${escapeHtml(venue.subCategory)}</span>
+                  <span class="cat-badge cat-badge--${meta.key}">${escapeHtml(venue.subCategory)}</span>
                   <span class="venue-area-chip">📍 ${escapeHtml(venue.area)}</span>
                 </div>
                 <h2 class="venue-name">${escapeHtml(venue.name)}</h2>
@@ -1803,7 +1801,7 @@
             aria-pressed="${isActive}"
           >
             <span class="transit-top-line">
-              <span class="transit-mode-name">${m.icon} ${escapeHtml(m.title)}${trafficPillHtml}</span>
+              <span class="transit-mode-name">${escapeHtml(m.title)}${trafficPillHtml}</span>
               <span class="transit-eta-value">${escapeHtml(m.etaText)}</span>
             </span>
             <span class="transit-sub-note">${escapeHtml(m.note)}</span>
@@ -1819,7 +1817,7 @@
     dom.detailContent.innerHTML = `
       <div class="detail-header">
         <div class="venue-cat-row">
-          <span class="cat-badge cat-badge--${meta.key}">${meta.emoji} ${escapeHtml(venue.subCategory)}</span>
+          <span class="cat-badge cat-badge--${meta.key}">${escapeHtml(venue.subCategory)}</span>
           <span class="status-pill ${statusClass}">● ${escapeHtml(openState.badgeText)}</span>
           <span class="rating-pill">★ ${venue.rating.toFixed(1)}</span>
           <span class="price-text">${escapeHtml(venue.priceLevel)}</span>
@@ -2739,13 +2737,13 @@
     if (dom.btnGeoConsentDecline) {
       dom.btnGeoConsentDecline.addEventListener('click', () => {
         closeGeoConsentModal();
-        showToast(`🚇 已先以「${state.origin.name}」為起點，隨時可按左側「使用目前位置」定位`);
+        showToast(`捷運 已先以「${state.origin.name}」為起點，隨時可按左側「使用目前位置」定位`);
       });
     }
     if (dom.geoConsentDialog) {
       // 支援按 Esc（原生 cancel 事件）關閉並維持預設捷運起點
       dom.geoConsentDialog.addEventListener('cancel', () => {
-        showToast(`🚇 已維持預設起點「${state.origin.name}」，可隨時點擊左側重新定位`);
+        showToast(`捷運 已維持預設起點「${state.origin.name}」，可隨時點擊左側重新定位`);
       });
       // 點擊遮罩背景亦可輕量關閉
       dom.geoConsentDialog.addEventListener('click', (e) => {
@@ -2793,7 +2791,7 @@
           lng: found.lng,
           source: 'preset',
         });
-        showToast(`🚇 起點已切換至「${found.name}」`);
+        showToast(`捷運 起點已切換至「${found.name}」`);
       });
     }
 

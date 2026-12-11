@@ -1130,10 +1130,11 @@ body[data-basemap="light"] .map-canvas {
   display: grid;
   place-items: center;
   border: 1px solid #fff0c2;
-  border-radius: 50%;
-  background: #fbc65a;
-  color: #152033;
-  font-size: 14px;
+  border-radius: 5px;
+  background: #21192b;
+  color: #ffdc84;
+  font-size: 9px;
+  font-weight: 800;
   box-shadow: 0 1px 4px #0009;
 }
 
@@ -1210,27 +1211,28 @@ body[data-basemap="light"] .map-canvas {
   position: relative;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  font-size: 17px;
-  border: 2px solid rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  font-weight: 800;
+  background: #191121;
+  color: var(--pin-accent);
+  border: 1px solid var(--pin-accent);
+  box-shadow: 0 2px 5px #000a;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 
 .daan-pin--supper {
-  background: radial-gradient(circle at 30% 30%, #ffb66b, #ff9f43 68%, #d97706);
-  box-shadow: 0 4px 14px var(--color-supper-glow), 0 0 0 3px rgba(255, 159, 67, 0.22);
+  --pin-accent: #ffc17b;
 }
 
 .daan-pin--bar {
-  background: radial-gradient(circle at 30% 30%, #f472b6, #e84393 68%, #be185d);
-  box-shadow: 0 4px 14px var(--color-bar-glow), 0 0 0 3px rgba(232, 67, 147, 0.22);
+  --pin-accent: var(--neon-pink);
 }
 
 .daan-pin--ktv {
-  background: radial-gradient(circle at 30% 30%, #67e8f9, #00d2d3 68%, #0891b2);
-  box-shadow: 0 4px 14px var(--color-ktv-glow), 0 0 0 3px rgba(0, 210, 211, 0.22);
+  --pin-accent: var(--neon-cyan);
 }
 
 .daan-pin.is-closed-at-hour {
@@ -1249,14 +1251,8 @@ body[data-basemap="light"] .map-canvas {
   z-index: 900;
 }
 
-.daan-pin--supper.is-selected {
-  box-shadow: 0 0 0 6px rgba(255, 159, 67, 0.36), 0 8px 24px rgba(255, 159, 67, 0.72);
-}
-.daan-pin--bar.is-selected {
-  box-shadow: 0 0 0 6px rgba(232, 67, 147, 0.36), 0 8px 24px rgba(232, 67, 147, 0.72);
-}
-.daan-pin--ktv.is-selected {
-  box-shadow: 0 0 0 6px rgba(0, 210, 211, 0.36), 0 8px 24px rgba(0, 210, 211, 0.72);
+.daan-pin.is-selected {
+  box-shadow: 0 0 0 2px var(--pin-accent), 0 4px 12px #000a;
 }
 
 .daan-pin-label {
