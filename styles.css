@@ -1,31 +1,33 @@
 /* ==========================================================================
    台北大安・深夜享樂地圖 (Daan After-Hours Map)
-   Google Maps Dark Mode × 台北都會微醺夜生活視覺設計系統
+   台北夜生活霓虹介面
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
   /* 核心背景與毛玻璃階層 */
-  --bg-canvas: #0b1020;
-  --bg-panel: rgba(13, 19, 36, 0.92);
-  --bg-panel-solid: #0f172a;
-  --bg-card: rgba(23, 33, 56, 0.72);
-  --bg-card-hover: rgba(31, 44, 74, 0.92);
-  --bg-card-active: rgba(37, 54, 92, 0.96);
-  --bg-glass-float: rgba(13, 20, 38, 0.86);
-  --bg-input: rgba(9, 14, 28, 0.78);
+  --bg-canvas: #0c0817;
+  --bg-panel: #140d22;
+  --bg-panel-solid: #171025;
+  --bg-card: #1c142c;
+  --bg-card-hover: #261a3b;
+  --bg-card-active: #2f1b40;
+  --bg-glass-float: rgba(21, 13, 36, 0.94);
+  --bg-input: #100a1f;
 
   /* 邊框與分隔線 */
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --border-active: rgba(96, 165, 250, 0.65);
+  --border-subtle: rgba(203, 173, 255, 0.18);
+  --border-strong: rgba(203, 173, 255, 0.34);
+  --border-active: #ee86cc;
+  --neon-pink: #ff82ce;
+  --neon-cyan: #8aeeff;
 
   /* 字體顏色階層 */
   --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  --text-secondary: #e3d9ed;
+  --text-muted: #bcaecc;
+  --text-dim: #aa9abb;
 
   /* 三大場所專屬色票 (嚴格對齊規格) */
   --color-supper: #ff9f43;
@@ -138,8 +140,8 @@ button {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(13, 20, 38, 0.97) 0%, rgba(11, 16, 32, 0.96) 100%);
-  border-right: 1px solid var(--border-subtle);
+  background: radial-gradient(ellipse at 0 0, #311339, transparent 52%), var(--bg-panel);
+  border-right: 1px solid #a8649780;
   z-index: 500;
   box-shadow: 8px 0 32px rgba(2, 6, 23, 0.45);
 }
@@ -161,7 +163,7 @@ button {
 
 /* 深夜暗色／街道明亮底圖濾鏡：僅套用於 .leaflet-tile-pane，絕不影響上方標記、路徑與彈出框 */
 body:not([data-basemap="light"]) .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(195deg) brightness(0.84) contrast(0.95) saturate(0.72);
+  filter: invert(1) hue-rotate(224deg) brightness(0.77) contrast(0.93) saturate(0.66);
   transition: filter 0.25s ease;
 }
 
@@ -189,7 +191,9 @@ body[data-basemap="light"] .map-canvas {
   justify-content: space-between;
   gap: 10px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, #ee75bf, #9a70dc 65%, #83d9ee) 1;
+  background: radial-gradient(ellipse at 10% 0, #a92e7566, transparent 72%), #1b0e2a;
 }
 
 .brand-kicker {
@@ -197,19 +201,17 @@ body[data-basemap="light"] .map-canvas {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--color-origin-light);
+  color: var(--neon-cyan);
   margin-bottom: 2px;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 18px;
+  font-size: clamp(18px, 1.6vw, 23px);
   font-weight: 700;
   letter-spacing: -0.01em;
-  background: linear-gradient(120deg, #ffffff 10%, #cbd5e1 65%, #ff9f43 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fff3fc;
+  text-shadow: 0 0 16px #ff62c798;
 }
 
 .live-clock-pill {
@@ -218,8 +220,8 @@ body[data-basemap="light"] .map-canvas {
   gap: 6px;
   padding: 5px 10px;
   border-radius: var(--radius-pill);
-  background: rgba(30, 41, 59, 0.78);
-  border: 1px solid var(--border-subtle);
+  background: #1d1432;
+  border: 1px solid #8aeeff55;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -243,8 +245,8 @@ body[data-basemap="light"] .map-canvas {
   margin: 12px 16px 8px;
   padding: 11px 12px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, rgba(24, 36, 64, 0.72), rgba(15, 23, 42, 0.85));
-  border: 1px solid rgba(96, 165, 250, 0.24);
+  background: linear-gradient(145deg, #2b1b43, #191329);
+  border: 1px solid var(--border-strong);
 }
 
 .origin-current-row {
@@ -1104,8 +1106,9 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .map-ctrl-btn:hover {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: var(--color-origin-light);
+  background: var(--bg-card-hover);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 14px #8aeeff33;
 }
 
 #btnYouBike[aria-pressed="true"] {
@@ -1437,10 +1440,10 @@ body[data-basemap="light"] .map-canvas {
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-xl);
-  background: rgba(13, 20, 38, 0.94);
+  background: linear-gradient(150deg, #241432fa, #130f22fa 68%);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid #da7bb68c;
   box-shadow: var(--shadow-float);
   overflow: hidden;
   animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1659,7 +1662,7 @@ body[data-basemap="light"] .map-canvas {
   text-align: left;
   padding: 9px 10px;
   border-radius: var(--radius-md);
-  background: rgba(23, 33, 56, 0.78);
+  background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   font: inherit;
   cursor: pointer;
@@ -1668,8 +1671,8 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .transit-mode-card:hover {
-  background: rgba(33, 48, 82, 0.94);
-  border-color: var(--color-origin-light);
+  background: var(--bg-card-hover);
+  border-color: var(--neon-cyan);
   transform: translateY(-1px);
 }
 
@@ -1679,9 +1682,9 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .transit-mode-card.is-active-mode {
-  background: rgba(37, 58, 102, 0.92);
-  border-color: var(--color-origin-light);
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35);
+  background: var(--bg-card-active);
+  border-color: var(--neon-pink);
+  box-shadow: 0 0 12px #ff82ce26;
 }
 
 .transit-mode-card.is-after-midnight {
@@ -1749,10 +1752,10 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .btn-gmaps-primary {
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
-  color: #ffffff;
-  border: 1px solid rgba(147, 197, 253, 0.4);
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
+  background: linear-gradient(115deg, #ff8ad4, #d6b3ff 60%, #8ce6ff);
+  color: #240f30;
+  border: 1px solid #ffe4fa;
+  box-shadow: 0 4px 18px #e972cb48;
 }
 
 .btn-gmaps-primary:hover {
