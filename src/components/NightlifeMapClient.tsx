@@ -96,6 +96,24 @@ const DEFAULT_PRESET = DAAN_PRESET_ORIGINS[0];
 const BACKEND_SYNC_MIN_INTERVAL_MS = 2000;
 const TIME_TICKS = [21, 22, 23, 24, 25, 26, 27, 28] as const;
 const ALL_TRAVEL_MODES: readonly TravelMode[] = ['walking', 'bicycling', 'driving', 'transit'];
+const ROULETTE_COLORS = [
+  '#623459',
+  '#473965',
+  '#315064',
+  '#753f47',
+  '#365c56',
+  '#504064',
+] as const;
+const ROULETTE_TIP_KEYS: Record<VenueCategory, string> = {
+  bar: 'wheelTipBar',
+  supper: 'wheelTipSupper',
+  ktv: 'wheelTipKtv',
+};
+const ROULETTE_MOOD_OPTIONS: ReadonlyArray<{ value: VenueCategory; labelKey: string }> = [
+  { value: 'bar', labelKey: 'wheelDrink' },
+  { value: 'supper', labelKey: 'wheelEat' },
+  { value: 'ktv', labelKey: 'wheelSing' },
+];
 
 function mapSymbolSvg(category: VenueCategory | 'bike'): string {
   return `<svg class="map-symbol" aria-hidden="true"><use href="#map-icon-${category}"></use></svg>`;
@@ -151,6 +169,17 @@ export default function NightlifeMapClient() {
   const [youBikeStatusText, setYouBikeStatusText] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
+  // 今晚去哪？深夜推薦轉盤狀態
+  const [rouletteOpen, setRouletteOpen] = useState<boolean>(false);
+  const [rouletteMood, setRouletteMood] = useState<VenueCategory>('bar');
+  const [rouletteEntries, setRouletteEntries] = useState<Venue[]>([]);
+  const [rouletteSlices, setRouletteSlices] = useState<string | null>(null);
+  const [rouletteTurnDeg, setRouletteTurnDeg] = useState<number>(0);
+  const [rouletteAnimated, setRouletteAnimated] = useState<boolean>(false);
+  const [rouletteSpinning, setRouletteSpinning] = useState<boolean>(false);
+  const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
+  const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
+
   /* ========================================================================
      2. Leaflet 實例與非同步競態／節流 Refs
      ======================================================================== */
@@ -177,6 +206,10 @@ export default function NightlifeMapClient() {
   const youBikeVisibleRef = useRef<boolean>(false);
   youBikeVisibleRef.current = youBikeVisible;
   const consentDialogRef = useRef<HTMLDialogElement | null>(null);
+  const rouletteDialogRef = useRef<HTMLDialogElement | null>(null);
+  const rouletteTimerRef = useRef<number | null>(null);
+  const rouletteRafRef = useRef<number | null>(null);
+  const rouletteLastIdRef = useRef<string | null>(null);
 
   const localeRef = useRef<Locale>(locale);
   localeRef.current = locale;
@@ -778,7 +811,7 @@ export default function NightlifeMapClient() {
      7. 篩選、排序與詳情運算
      ======================================================================== */
 
-  const { processedVenues, categoryCounts } = useMemo(() => {
+  const { processedVenues, categoryCounts, timeAndSearchVenues } = useMemo(() => {
     const matched: ProcessedVenueItem[] = [];
     const clock = getCurrentTaipeiClock();
 
@@ -846,7 +879,11 @@ export default function NightlifeMapClient() {
       return a.travel.roadKm - b.travel.roadKm;
     });
 
-    return { processedVenues: filtered, categoryCounts: counts };
+    return {
+      processedVenues: filtered,
+      categoryCounts: counts,
+      timeAndSearchVenues: matched,
+    };
   }, [activeTravelMode, category, keyword, locale, origin, selectedHour, sortBy, timeMode]);
 
   const selectedVenue = useMemo(
@@ -1638,11 +1675,82 @@ export default function NightlifeMapClient() {
     timeMode,
   ]);
 
+  // 深夜推薦轉盤重置、原生 <dialog> 同步與計時器卸載清理
+  const resetRoulette = useCallback(() => {
+    if (rouletteTimerRef.current !== null) {
+      window.clearTimeout(rouletteTimerRef.current);
+      rouletteTimerRef.current = null;
+    }
+    if (rouletteRafRef.current !== null) {
+      window.cancelAnimationFrame(rouletteRafRef.current);
+      rouletteRafRef.current = null;
+    }
+    setRoulettePicked(null);
+    setRouletteEmpty(false);
+    setRouletteSpinning(false);
+    setRouletteAnimated(false);
+    setRouletteTurnDeg(0);
+    setRouletteEntries([]);
+    setRouletteSlices(null);
+  }, []);
+
+  useEffect(() => {
+    const dlg = rouletteDialogRef.current;
+    if (!dlg) return;
+
+    const handleDialogClose = () => {
+      setRouletteOpen(false);
+      resetRoulette();
+    };
+    dlg.addEventListener('close', handleDialogClose);
+    dlg.addEventListener('cancel', handleDialogClose);
+
+    if (rouletteOpen) {
+      try {
+        if (typeof dlg.showModal === 'function') {
+          if (!dlg.open) dlg.showModal();
+        } else {
+          dlg.setAttribute('open', '');
+        }
+      } catch {
+        dlg.setAttribute('open', '');
+      }
+    } else {
+      try {
+        if (typeof dlg.close === 'function' && dlg.open) {
+          dlg.close();
+        } else {
+          dlg.removeAttribute('open');
+        }
+      } catch {
+        dlg.removeAttribute('open');
+      }
+    }
+
+    return () => {
+      dlg.removeEventListener('close', handleDialogClose);
+      dlg.removeEventListener('cancel', handleDialogClose);
+    };
+  }, [resetRoulette, rouletteOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (rouletteTimerRef.current !== null) {
+        window.clearTimeout(rouletteTimerRef.current);
+        rouletteTimerRef.current = null;
+      }
+      if (rouletteRafRef.current !== null) {
+        window.cancelAnimationFrame(rouletteRafRef.current);
+        rouletteRafRef.current = null;
+      }
+    };
+  }, []);
+
   // Esc 鍵關閉選點模式或詳情卡
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (consentDialogOpen) return;
+      if (consentDialogOpen || rouletteOpen) return;
       if (isPickingOrigin) {
         setIsPickingOrigin(false);
       } else if (selectedVenueId) {
@@ -1651,7 +1759,7 @@ export default function NightlifeMapClient() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [consentDialogOpen, isPickingOrigin, selectedVenueId]);
+  }, [consentDialogOpen, isPickingOrigin, rouletteOpen, selectedVenueId]);
 
   /* ========================================================================
      9. 工具列操作處理器
@@ -1706,6 +1814,96 @@ export default function NightlifeMapClient() {
     setTimeMode('any');
     setSortBy('distance');
   }, []);
+
+  const handleSpinRoulette = useCallback(() => {
+    resetRoulette();
+    const pool = timeAndSearchVenues
+      .filter((item) => item.venue.category === rouletteMood)
+      .map((item) => item.venue);
+
+    if (!pool.length) {
+      setRouletteEmpty(true);
+      return;
+    }
+
+    // 不放回抽樣至多 6 間店家，讓轉盤扇形與店名保持清晰
+    const entries: Venue[] = [];
+    while (pool.length > 0 && entries.length < 6) {
+      const index = Math.floor(Math.random() * pool.length);
+      const removed = pool.splice(index, 1)[0];
+      if (removed) entries.push(removed);
+    }
+
+    const choices = entries
+      .map((venue, index) => ({ venue, index }))
+      .filter(({ venue }) => entries.length === 1 || venue.id !== rouletteLastIdRef.current);
+    const winner = choices[Math.floor(Math.random() * choices.length)];
+    if (!winner) return;
+
+    const slice = 360 / entries.length;
+    const slicesCss = entries
+      .map(
+        (_, index) =>
+          `${ROULETTE_COLORS[index % ROULETTE_COLORS.length]} ${index * slice}deg ${
+            (index + 1) * slice
+          }deg`
+      )
+      .join(', ');
+
+    setRouletteEntries(entries);
+    setRouletteSlices(slicesCss);
+
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const turnDeg = 1800 - (winner.index + 0.5) * slice;
+
+    if (reduced) {
+      setRouletteAnimated(false);
+      setRouletteTurnDeg(turnDeg);
+      rouletteLastIdRef.current = winner.venue.id;
+      setRoulettePicked(winner.venue);
+      setRouletteSpinning(false);
+      return;
+    }
+
+    setRouletteAnimated(false);
+    setRouletteTurnDeg(0);
+    setRouletteSpinning(true);
+
+    // 等待雙幀以確保 0deg 狀態提交後再套用 1.2s 旋轉動畫
+    rouletteRafRef.current = window.requestAnimationFrame(() => {
+      rouletteRafRef.current = window.requestAnimationFrame(() => {
+        rouletteRafRef.current = null;
+        setRouletteAnimated(true);
+        setRouletteTurnDeg(turnDeg);
+      });
+    });
+
+    rouletteTimerRef.current = window.setTimeout(() => {
+      rouletteTimerRef.current = null;
+      rouletteLastIdRef.current = winner.venue.id;
+      setRoulettePicked(winner.venue);
+      setRouletteSpinning(false);
+    }, 1250);
+  }, [resetRoulette, rouletteMood, timeAndSearchVenues]);
+
+  const handleShowRouletteWinner = useCallback(() => {
+    const venue = roulettePicked;
+    if (!venue) return;
+    setRouletteOpen(false);
+    resetRoulette();
+    setCategory(venue.category);
+    setSelectedVenueId(venue.id);
+    if (window.innerWidth <= 960) {
+      setMobileView((curr) => (curr === 'list' ? 'map' : curr));
+    }
+    window.requestAnimationFrame(() => {
+      const cardEl = document.querySelector<HTMLElement>(`[data-venue-id="${venue.id}"]`);
+      cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }, [resetRoulette, roulettePicked]);
 
   /**
    * 依當前語系渲染 YouBike 2.0 標記（SVG 單車圖示＋多語可借／可還彈出視窗）
@@ -2214,6 +2412,13 @@ export default function NightlifeMapClient() {
 
           {/* 結果統計與排序切換列 */}
           <div className="list-toolbar">
+            <button
+              type="button"
+              className="map-ctrl-btn wheel-launch"
+              onClick={() => setRouletteOpen(true)}
+            >
+              {t(locale, 'wheelTitle')}
+            </button>
             <div className="result-summary">
               <strong>{processedVenues.length}</strong> {t(locale, 'results')}
             </div>
@@ -2356,6 +2561,13 @@ export default function NightlifeMapClient() {
 
           {/* 右上角浮動地圖工具列 */}
           <div className="map-top-controls">
+            <button
+              type="button"
+              className="map-ctrl-btn wheel-launch"
+              onClick={() => setRouletteOpen(true)}
+            >
+              {t(locale, 'wheelTitle')}
+            </button>
             <button
               type="button"
               className={`map-ctrl-btn ${lastUserLocation ? 'is-located' : ''}`}
@@ -2775,6 +2987,116 @@ export default function NightlifeMapClient() {
 
           <p className="geo-consent-footnote">{t(locale, 'consentFootnote')}</p>
         </div>
+      </dialog>
+
+      {/* 今晚去哪？深夜推薦轉盤（原生語意化 <dialog>） */}
+      <dialog
+        ref={rouletteDialogRef}
+        className="roulette-dialog"
+        id="rouletteDialog"
+        aria-labelledby="rouletteTitle"
+        onClick={(e) => {
+          if (e.target === rouletteDialogRef.current) {
+            setRouletteOpen(false);
+            resetRoulette();
+          }
+        }}
+      >
+        <button
+          type="button"
+          className="btn-close-detail"
+          aria-label={t(locale, 'wheelClose')}
+          onClick={() => {
+            setRouletteOpen(false);
+            resetRoulette();
+          }}
+        >
+          ✕
+        </button>
+        <h2 id="rouletteTitle">{t(locale, 'wheelTitle')}</h2>
+        <fieldset className="roulette-choices">
+          <legend>{t(locale, 'wheelQuestion')}</legend>
+          {ROULETTE_MOOD_OPTIONS.map((opt) => (
+            <label key={opt.value}>
+              <input
+                type="radio"
+                name="rouletteMood"
+                value={opt.value}
+                checked={rouletteMood === opt.value}
+                onChange={() => {
+                  setRouletteMood(opt.value);
+                  resetRoulette();
+                }}
+              />
+              <span>{t(locale, opt.labelKey)}</span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="roulette-stage" aria-hidden="true">
+          <div
+            id="rouletteDisk"
+            className={`roulette-disk ${rouletteAnimated ? 'is-spinning' : ''}`}
+            style={
+              {
+                ...(rouletteSlices ? { '--wheel-slices': rouletteSlices } : {}),
+                '--wheel-turn': `${rouletteTurnDeg}deg`,
+              } as React.CSSProperties
+            }
+          >
+            {rouletteEntries.map((entry, index) => {
+              const slice = 360 / rouletteEntries.length;
+              return (
+                <span
+                  key={entry.id}
+                  className="roulette-wedge-label"
+                  style={
+                    {
+                      '--wedge-angle': `${(index + 0.5) * slice - 90}deg`,
+                    } as React.CSSProperties
+                  }
+                >
+                  {entry.name}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+        <button
+          type="button"
+          className="map-ctrl-btn roulette-spin"
+          id="rouletteSpin"
+          disabled={rouletteSpinning}
+          onClick={handleSpinRoulette}
+        >
+          {t(locale, 'wheelSpin')}
+        </button>
+        <div className="roulette-result" id="rouletteResult" role="status">
+          {rouletteEmpty ? (
+            t(locale, 'wheelEmpty')
+          ) : roulettePicked ? (
+            <>
+              <strong>{roulettePicked.name}</strong>
+              <p>
+                {[
+                  venueText(locale, roulettePicked, 'hoursText'),
+                  venueText(locale, roulettePicked, 'highlight'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              <p>{t(locale, ROULETTE_TIP_KEYS[roulettePicked.category])}</p>
+            </>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          className="map-ctrl-btn"
+          id="rouletteShow"
+          hidden={!roulettePicked}
+          onClick={handleShowRouletteWinner}
+        >
+          {t(locale, 'wheelShow')}
+        </button>
       </dialog>
 
       {/* Toast 浮動提示 */}
