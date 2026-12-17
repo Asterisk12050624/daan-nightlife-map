@@ -44,6 +44,8 @@ const MESSAGES: Record<string, LocalizedTuple> = {
   twoStopsReroll: ['再抽一次','Draw again','もう一度引く','다시 뽑기','Bốc lại','ထပ်မဲနှိုက်မယ်'],
   twoStopsSingTip: ['今晚小任務：第一首歌點一首全桌都會唱的。','Tonight’s challenge: Pick a first song everyone can sing.','今夜のミッション：最初はみんなが歌える曲を選ぼう。','오늘의 미션: 첫 곡은 모두 따라 부를 수 있는 노래로 골라 보세요.','Thử thách tối nay: Chọn bài mở màn mà cả nhóm đều hát được.','ဒီည စိန်ခေါ်မှု — အားလုံးလိုက်ဆိုနိုင်တဲ့ သီချင်းနဲ့ စလိုက်ပါ။'],
   twoStopsSupperTip: ['今晚小任務：每人挑一樣宵夜，點來大家分著吃。','Tonight’s challenge: Have everyone pick a late-night dish to share.','今夜のミッション：一人一品ずつ選んで、みんなでシェアしよう。','오늘의 미션: 한 사람당 야식 하나씩 골라 함께 나눠 먹어 보세요.','Thử thách tối nay: Mỗi người chọn một món ăn khuya để cùng chia sẻ.','ဒီည စိန်ခေါ်မှု — တစ်ယောက်တစ်မျိုး ရွေးပြီး ညစာကို အတူမျှစားပါ။'],
+  twoStopsDeparture: ['出發時間','Departure time','出発時刻','출발 시간','Giờ khởi hành','ထွက်ခွာချိန်'],
+  feedbackBox: ['意見箱','Feedback','ご意見箱','의견함','Góp ý','အကြံပြုချက်'],
   twoStopsStay: ['第一站停留時間','Time at the first stop','1軒目の滞在時間','첫 장소 체류 시간','Thời gian ở điểm đầu','ပထမနေရာတွင် နေမည့်ကြာချိန်'],
   twoStopsDuration: ['{minutes} 分鐘','{minutes} min','{minutes}分','{minutes}분','{minutes} phút','{minutes} မိနစ်'],
   twoStopsRoute: ['站間步行約 {walk} 分鐘 · 第一站停留 {stay} 分鐘','About {walk} min on foot between stops · {stay} min at the first stop','2軒の間は徒歩約{walk}分 · 1軒目は{stay}分滞在','두 곳 사이 도보 약 {walk}분 · 첫 장소에 {stay}분 체류','Đi bộ giữa hai điểm khoảng {walk} phút · Dừng {stay} phút ở điểm đầu','နှစ်နေရာကြား လမ်းလျှောက် {walk} မိနစ်ခန့် · ပထမနေရာတွင် {stay} မိနစ်'],
