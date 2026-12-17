@@ -219,3 +219,13 @@
 - **Phase 9-2（執行者 B，`feat(phase-9/nextjs)`）**：更新 `src/app/globals.css`、`src/lib/travel.ts` 與 `src/components/NightlifeMapClient.tsx`，全面套用霓虹夜生活介面、4 組跨語言 SVG 地圖符號、雙處 6 語系同步選單與切換語系不重打 `/api/youbike`／不重飛鏡頭優化，並修復 `travel.ts` 6 處嚴格型別窄化。
 - **Phase 9-3（執行者 B，`feat(phase-9/roulette)`）**：補齊 12 個 6 語系轉盤 key（72 句），於 Next.js 實作「今晚去哪？深夜推薦轉盤」（喝酒／吃東西／唱歌、沿用時間與關鍵字篩選、避免連抽重複、6 色轉盤動畫、`prefers-reduced-motion` 支援與一鍵飛至地圖）。
 - **Phase 9-4（管理者，`docs(phase-9/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（912ms 零警告），更新文件並推送至 GitHub `main`（Tag `v2.4.1-vercel-sync`），觸發 Vercel 自動更新 `https://daan-nightlife-map.vercel.app/`；協作者剛推送之兩項靜態版介面精簡（`21d7ac8`、`4f4bfde`）已完整保留於 `main`，待使用者確認是否同步套用至 Next.js。
+
+
+---
+
+## 階段 13：沿用協作者精簡起點面板與單一深夜時間軸至 Next.js（2026-12-17）
+
+- **Phase 10-1（執行者 B，`feat(phase-10/nextjs)`）**：完整沿用協作者 Commits `21d7ac8` 與 `4f4bfde` 至 Next.js 前端（`src/lib/travel.ts`、`src/lib/i18n.ts`、`src/app/globals.css`、`src/components/NightlifeMapClient.tsx`）：
+  - 移除側欄厚重 `.origin-box` 與地圖手動選點橫幅，改由地圖右上角「我的位置」操作，並保留精巧單行 `.backend-sync-panel`（僅於後端已授權或過期提醒時顯示，維持完整撤回授權閉環）。
+  - 移除「任意時段／指定時刻」雙模式切換，改為單一 `21:00–04:00` 滑桿與整點鈕（新增 `defaultNightHour()`：深夜自動選台北當下整點、白天預設 `21:00`），店家清單與深夜推薦轉盤統一依所選時刻即時過濾，淨精簡 220 行冗餘 CSS。
+- **Phase 10-2（管理者，`docs(phase-10/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（951ms 零警告），更新 `README.md` 與本紀錄，標記 **`v2.5-simplified-ux`** 推送至 GitHub `main`，觸發 Vercel 自動更新 `https://daan-nightlife-map.vercel.app/`。
