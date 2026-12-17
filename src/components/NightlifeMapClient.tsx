@@ -180,6 +180,7 @@ export default function NightlifeMapClient() {
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
   const [twoStopsMood, setTwoStopsMood] = useState<TwoStopMood | null>(null);
+  const [twoStopsStay, setTwoStopsStay] = useState(90);
   const [twoStopsIndex, setTwoStopsIndex] = useState(0);
   const [twoStopsOpen, setTwoStopsOpen] = useState(false);
   useEffect(() => {
@@ -1802,14 +1803,14 @@ export default function NightlifeMapClient() {
   }, []);
 
   const twoStopsPlans = useMemo(() => twoStopsMood
-    ? listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday()) : [],
-    [origin, selectedHour, twoStopsMood]);
+    ? listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday(), twoStopsStay) : [],
+    [origin, selectedHour, twoStopsMood, twoStopsStay]);
   const twoStopsPlan = twoStopsPlans[twoStopsIndex % twoStopsPlans.length];
 
   function drawTwoStops(mood: TwoStopMood) {
     const sameMood = mood === twoStopsMood;
     const count = sameMood ? twoStopsPlans.length
-      : listTwoStopPlans(DAAN_VENUES, origin, selectedHour, mood, nightWeekday()).length;
+      : listTwoStopPlans(DAAN_VENUES, origin, selectedHour, mood, nightWeekday(), twoStopsStay).length;
     if (count === 0) {
       setTwoStopsIndex(0);
     } else if (sameMood && count > 1) {
@@ -2893,6 +2894,21 @@ export default function NightlifeMapClient() {
                 </button>
               ))}
             </div>
+            <label htmlFor="twoStopsStay">{t(locale, 'twoStopsStay')}</label>{' '}
+            <select id="twoStopsStay" className="map-ctrl-btn" value={twoStopsStay}
+              onChange={(event) => {
+                const stay = Number(event.currentTarget.value);
+                setTwoStopsStay(stay);
+                if (!twoStopsMood) return;
+                const options = listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday(), stay);
+                const current = options.findIndex(({ first, second }) =>
+                  first.id === twoStopsPlan?.first.id && second.id === twoStopsPlan?.second.id);
+                setTwoStopsIndex(current >= 0 ? current : Math.floor(Math.random() * options.length));
+              }}>
+              {Array.from({ length: 16 }, (_, index) => (index + 1) * 15).map((minutes) => (
+                <option key={minutes} value={minutes}>{t(locale, 'twoStopsDuration', { minutes })}</option>
+              ))}
+            </select>
             {twoStopsMood && (
               <div className="roulette-result" aria-live="polite">
                 {twoStopsPlan ? (
