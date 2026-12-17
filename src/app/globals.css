@@ -2423,3 +2423,181 @@ body[data-basemap="light"] .map-canvas {
   font-size: 12.5px;
   color: var(--text-muted);
 }
+
+/* ==========================================================================
+   Nightlife roulette — 今晚去哪？深夜推薦轉盤
+   ========================================================================== */
+
+.wheel-launch,
+.roulette-spin {
+  color: #ffd8f1;
+  border-color: #ff82ce;
+  background: #371e42;
+}
+
+.wheel-launch:hover,
+.roulette-spin:hover:not(:disabled) {
+  background: #4b275a;
+  border-color: var(--neon-pink);
+  box-shadow: 0 0 14px #ff82ce44;
+}
+
+.roulette-spin:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.list-toolbar:has(.wheel-launch) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roulette-dialog {
+  position: fixed;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 22px;
+  overflow-y: auto;
+  color: var(--text-primary);
+  background: var(--bg-panel-solid);
+  border: 1px solid var(--neon-pink);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 12px 48px #000b, 0 0 22px #ff82ce38;
+  text-align: center;
+}
+
+.roulette-dialog::backdrop {
+  background: #0c0817bc;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.roulette-dialog h2 {
+  margin: 0 28px 12px;
+  font-size: 19px;
+  color: #fff3fc;
+  text-shadow: 0 0 12px #ff62c766;
+}
+
+.roulette-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 0;
+  margin: 0;
+  border: 0;
+}
+
+.roulette-choices legend {
+  margin-inline: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.roulette-choices label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.roulette-choices label:has(input:checked) {
+  border-color: var(--neon-pink);
+  background: var(--bg-card-active);
+  color: #ffffff;
+}
+
+.roulette-choices input {
+  accent-color: var(--neon-pink);
+}
+
+.roulette-stage {
+  position: relative;
+  width: min(210px, 60vw);
+  margin: 14px auto;
+}
+
+.roulette-stage::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top: 14px solid var(--neon-cyan);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.roulette-disk {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 2px solid #f7caf0;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--wheel-slices, #623459 0deg 120deg, #315064 120deg 240deg, #473965 240deg 360deg)
+  );
+  transform: rotate(var(--wheel-turn, 0deg));
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), inset 0 0 16px rgba(255, 130, 206, 0.18);
+}
+
+.roulette-disk.is-spinning {
+  transition: transform 1.2s cubic-bezier(0.16, 0.65, 0.15, 1);
+}
+
+.roulette-wedge-label {
+  grid-area: 1 / 1;
+  width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: rotate(var(--wedge-angle)) translateX(61px);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff7fc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.roulette-result:not(:empty) {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.roulette-result strong {
+  display: block;
+  font-size: 15px;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+
+.roulette-result p {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+}
+
+.roulette-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+#rouletteShow[hidden] {
+  display: none;
+}
