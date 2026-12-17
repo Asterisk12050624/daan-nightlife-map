@@ -593,38 +593,6 @@ body[data-basemap="light"] .map-canvas {
   font-variant-numeric: tabular-nums;
 }
 
-.time-mode-btns {
-  display: inline-flex;
-  background: rgba(9, 14, 28, 0.72);
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-}
-
-.btn-time-chip {
-  border: 0;
-  background: transparent;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  transition: all 0.15s ease;
-}
-
-.btn-time-chip.is-active {
-  background: var(--color-origin);
-  color: #ffffff;
-}
-
-.time-slider-wrap {
-  transition: opacity 0.18s ease;
-}
-
-.time-slider-wrap.is-anytime {
-  opacity: 0.62;
-}
-
 .time-range-input {
   width: 100%;
   margin: 4px 0 3px;

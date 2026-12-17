@@ -120,8 +120,7 @@
     // 篩選與排序狀態
     category: 'all', // 'all' | 'supper' | 'bar' | 'ktv'
     keyword: '',
-    timeMode: 'any', // 'any' | 'hour'
-    selectedHour: 23, // 21 ~ 28 (代表 21:00 ~ 04:00)
+    selectedHour: defaultNightHour(),
     sortBy: 'distance', // 'distance' | 'rating' | 'late'
 
     // 選取場所與路線狀態（支援 Google 實時路況 → OSRM 實時路網 → 本地估算三層降級）
@@ -180,9 +179,6 @@
     dom.countKtv = document.getElementById('countKtv');
 
     dom.timeCurrentBadge = document.getElementById('timeCurrentBadge');
-    dom.btnAnyTime = document.getElementById('btnAnyTime');
-    dom.btnNowTime = document.getElementById('btnNowTime');
-    dom.timeSliderWrap = document.getElementById('timeSliderWrap');
     dom.timeRangeInput = document.getElementById('timeRangeInput');
     dom.timeTicks = document.getElementById('timeTicks');
     dom.sidebarMrtNotice = document.getElementById('sidebarMrtNotice');
@@ -419,6 +415,11 @@
   /**
    * 取得目前台北時間對應的深夜小時值（若在 00:00~04:59 轉為 24~28）
    */
+  function defaultNightHour() {
+    const { nightHour } = getCurrentTaipeiClock();
+    return nightHour >= 21 && nightHour <= 28 ? nightHour : 21;
+  }
+
   function getCurrentTaipeiClock() {
     try {
       const fmt = new Intl.DateTimeFormat('zh-TW', {
@@ -498,7 +499,7 @@
 
   function getDepartureOptions() {
     return {
-      departureHour: state.timeMode === 'hour' ? state.selectedHour : null,
+      departureHour: state.selectedHour,
     };
   }
 
@@ -581,18 +582,8 @@
       roadKm = Math.max(0.05, batchEntry.distanceKm);
     }
 
-    // 決定目前評估的深夜時刻（若為任意時段，參考台北當下時間或預設 23:00）
-    const clock = getCurrentTaipeiClock();
-    const effectiveHour =
-      state.timeMode === 'hour'
-        ? state.selectedHour
-        : clock.nightHour >= 21 && clock.nightHour <= 28
-        ? clock.nightHour
-        : 23;
-
-    const isAfterMidnight =
-      (state.timeMode === 'hour' && state.selectedHour >= 24) ||
-      (state.timeMode === 'any' && clock.rawHour >= 0 && clock.rawHour < 6);
+    const effectiveHour = state.selectedHour;
+    const isAfterMidnight = effectiveHour >= 24;
 
     // 1. 步行：平均 4.6 km/h ＋ 預估步數
     const walkMin = Math.max(1, Math.round((roadKm / 4.6) * 60));
@@ -1486,23 +1477,8 @@
     for (const venue of state.venues) {
       if (!matchesKeyword(venue, state.keyword)) continue;
 
-      let openState;
-      if (state.timeMode === 'hour') {
-        openState = evaluateVenueOpenState(venue, state.selectedHour);
-        if (!openState.isOpen) continue;
-      } else {
-        // 任意時段：依據目前台北時間若落在 21:00–04:00 提供參考狀態，否則顯示深夜營業標記
-        const clock = getCurrentTaipeiClock();
-        if (clock.nightHour >= 21 && clock.nightHour <= 28) {
-          openState = evaluateVenueOpenState(venue, clock.nightHour);
-        } else {
-          openState = {
-            isOpen: true,
-            isClosingSoon: false,
-            badgeText: venue.is24Hours ? '24H 全天候' : '深夜營業',
-          };
-        }
-      }
+      const openState = evaluateVenueOpenState(venue, state.selectedHour);
+      if (!openState.isOpen) continue;
 
       const batchEntry = state.batchTravelMap.get(venue.id) || null;
       const travel = computeTravelEstimates(state.origin, venue, null, batchEntry);
@@ -1579,7 +1555,7 @@
         <div class="empty-state">
           <div style="font-size:28px;">🔍</div>
           <h3>此篩選條件下暫無符合場所</h3>
-          <p>試試切換至「任意時段」、調整分類或清除搜尋關鍵字，探索更多大安深夜聚點。</p>
+          <p>試試調整時刻、分類或搜尋關鍵字。</p>
           <button type="button" class="btn-reset-filters" id="btnResetAllFilters">重設所有篩選條件</button>
         </div>
       `;
@@ -1673,11 +1649,7 @@
     }
 
     const meta = CATEGORY_META[venue.category] || CATEGORY_META.supper;
-    const evalHour = state.timeMode === 'hour' ? state.selectedHour : getCurrentTaipeiClock().nightHour;
-    const openState =
-      state.timeMode === 'hour' || (evalHour >= 21 && evalHour <= 28)
-        ? evaluateVenueOpenState(venue, evalHour)
-        : { isOpen: true, isClosingSoon: false, badgeText: t(venue.is24Hours ? 'allDay' : 'open') };
+    const openState = evaluateVenueOpenState(venue, state.selectedHour);
 
     const metroTrip = planMetroTrip(state.origin, venue);
     const isStationWalk = state.activeTravelMode === 'transit' && Boolean(metroTrip);
@@ -2073,25 +2045,18 @@
 
   function refreshUI() {
     // 同步時間軸 UI 狀態
-    const isHourMode = state.timeMode === 'hour';
-    if (dom.btnAnyTime) dom.btnAnyTime.classList.toggle('is-active', !isHourMode);
-    if (dom.btnNowTime) dom.btnNowTime.classList.toggle('is-active', isHourMode);
-    if (dom.timeSliderWrap) dom.timeSliderWrap.classList.toggle('is-anytime', !isHourMode);
-    if (dom.timeCurrentBadge) {
-      dom.timeCurrentBadge.textContent = isHourMode
-        ? `${formatHourLabel(state.selectedHour)} · ${t('open')}`
-        : `${t('anytime')} (21:00–04:00)`;
-    }
+    if (dom.timeRangeInput) dom.timeRangeInput.value = String(state.selectedHour);
+    if (dom.timeCurrentBadge) dom.timeCurrentBadge.textContent = formatHourLabel(state.selectedHour);
 
     if (dom.timeTicks) {
       dom.timeTicks.querySelectorAll('.time-tick').forEach((btn) => {
         const h = Number(btn.getAttribute('data-hour'));
-        btn.classList.toggle('is-selected', isHourMode && h === state.selectedHour);
+        btn.classList.toggle('is-selected', h === state.selectedHour);
       });
     }
 
     if (dom.sidebarMrtNotice) {
-      dom.sidebarMrtNotice.hidden = !(isHourMode && state.selectedHour >= 24);
+      dom.sidebarMrtNotice.hidden = state.selectedHour < 24;
     }
 
     // 同步起點顯示
@@ -2599,7 +2564,7 @@
   function resetAllFilters() {
     state.category = 'all';
     state.keyword = '';
-    state.timeMode = 'any';
+    state.selectedHour = defaultNightHour();
     state.sortBy = 'distance';
 
     if (dom.searchInput) dom.searchInput.value = '';
@@ -2706,30 +2671,8 @@
     }
 
     // 5. 深夜時間軸控制 (21:00 ~ 04:00，對應數值 21 ~ 28)
-    if (dom.btnAnyTime) {
-      dom.btnAnyTime.addEventListener('click', () => {
-        state.timeMode = 'any';
-        resetBatchTravelState();
-        refreshUI();
-      });
-    }
-    if (dom.btnNowTime) {
-      dom.btnNowTime.addEventListener('click', () => {
-        state.timeMode = 'hour';
-        const clock = getCurrentTaipeiClock();
-        if (clock.nightHour >= 21 && clock.nightHour <= 28) {
-          state.selectedHour = clock.nightHour;
-          if (dom.timeRangeInput) dom.timeRangeInput.value = String(state.selectedHour);
-        } else if (dom.timeRangeInput) {
-          state.selectedHour = Number(dom.timeRangeInput.value) || 23;
-        }
-        resetBatchTravelState();
-        refreshUI();
-      });
-    }
     if (dom.timeRangeInput) {
       dom.timeRangeInput.addEventListener('input', (e) => {
-        state.timeMode = 'hour';
         state.selectedHour = Number(e.target.value);
         resetBatchTravelState();
         refreshUI();
@@ -2741,9 +2684,7 @@
         if (!tick) return;
         const hourVal = Number(tick.getAttribute('data-hour'));
         if (!Number.isFinite(hourVal)) return;
-        state.timeMode = 'hour';
         state.selectedHour = hourVal;
-        if (dom.timeRangeInput) dom.timeRangeInput.value = String(hourVal);
         resetBatchTravelState();
         refreshUI();
       });
