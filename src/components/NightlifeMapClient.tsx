@@ -22,6 +22,17 @@ import type {
   LocationUpdateInput,
 } from '../lib/location/types';
 import {
+  LANGUAGE_OPTIONS,
+  metroDirection,
+  metroLine,
+  readSavedLocale,
+  saveLocale,
+  stationName,
+  t,
+  venueText,
+  type Locale,
+} from '../lib/i18n';
+import {
   CATEGORY_META,
   DAAN_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
@@ -56,6 +67,7 @@ import {
   type TravelMode,
   type VenueOpenState,
   type YouBikeApiResponse,
+  type YouBikeStation,
 } from '../lib/travel';
 
 type MobileViewMode = 'split' | 'map' | 'list';
@@ -85,6 +97,10 @@ const BACKEND_SYNC_MIN_INTERVAL_MS = 2000;
 const TIME_TICKS = [21, 22, 23, 24, 25, 26, 27, 28] as const;
 const ALL_TRAVEL_MODES: readonly TravelMode[] = ['walking', 'bicycling', 'driving', 'transit'];
 
+function mapSymbolSvg(category: VenueCategory | 'bike'): string {
+  return `<svg class="map-symbol" aria-hidden="true"><use href="#map-icon-${category}"></use></svg>`;
+}
+
 function createDefaultOrigin(): ActiveOrigin {
   return {
     id: DEFAULT_PRESET.id,
@@ -101,11 +117,12 @@ export default function NightlifeMapClient() {
      1. 核心 UI、篩選、起點與後端定位授權狀態
      ======================================================================== */
 
+  const [locale, setLocale] = useState<Locale>(() => readSavedLocale());
   const [clockText, setClockText] = useState<string>(() => `台北 ${getCurrentTaipeiClock().text}`);
   const [origin, setOriginState] = useState<ActiveOrigin>(createDefaultOrigin);
   const [lastUserLocation, setLastUserLocation] = useState<StoredUserLocation | null>(null);
   const [isPickingOrigin, setIsPickingOrigin] = useState<boolean>(false);
-  const [locatingLabel, setLocatingLabel] = useState<string | null>(null);
+  const [locatingPhase, setLocatingPhase] = useState<'gps' | 'ip' | null>(null);
   const [originStatus, setOriginStatus] = useState<{ text: string; isWarn: boolean } | null>(null);
 
   // 後端定位存取權與同步狀態
@@ -151,9 +168,19 @@ export default function NightlifeMapClient() {
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const youBikeLayerRef = useRef<L.LayerGroup | null>(null);
   const youBikeAbortRef = useRef<AbortController | null>(null);
+  const youBikeDataRef = useRef<{
+    stations: YouBikeStation[];
+    updatedAt?: string;
+    stale?: boolean;
+  } | null>(null);
+  const youBikeErrorRef = useRef<boolean>(false);
   const youBikeVisibleRef = useRef<boolean>(false);
   youBikeVisibleRef.current = youBikeVisible;
   const consentDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+  const lastCameraRouteKeyRef = useRef<string>('');
 
   const originRef = useRef<ActiveOrigin>(origin);
   originRef.current = origin;
@@ -547,7 +574,7 @@ export default function NightlifeMapClient() {
       }
 
       const onGpsSuccess = (pos: GeolocationPosition) => {
-        setLocatingLabel(null);
+        setLocatingPhase(null);
         const { latitude, longitude, accuracy, heading, speed } = pos.coords;
         const validAcc =
           Number.isFinite(accuracy) && accuracy > 0 ? Number(accuracy) : null;
@@ -607,14 +634,14 @@ export default function NightlifeMapClient() {
           ? '瀏覽器網站權限或系統定位服務未開啟'
           : '精確 GPS 逾時或暫無訊號';
 
-        setLocatingLabel('網路定位中…');
+        setLocatingPhase('ip');
         setOriginStatus({
           text: `${gpsReasonTag}，正在為您嘗試免權限網路約略定位…`,
           isWarn: false,
         });
 
         const ipLoc = await fetchApproximateLocationByIp();
-        setLocatingLabel(null);
+        setLocatingPhase(null);
         const platformGuide = getPlatformLocationGuide();
 
         if (ipLoc) {
@@ -661,7 +688,7 @@ export default function NightlifeMapClient() {
       }
 
       stopGeoWatch();
-      setLocatingLabel('定位偵測中…');
+      setLocatingPhase('gps');
       setOriginStatus({
         text: '正在向瀏覽器請求您的設備精確定位座標…',
         isWarn: false,
@@ -741,10 +768,10 @@ export default function NightlifeMapClient() {
     }
 
     setOriginStatus({
-      text: '已撤回定位授權並清除後端保存之即時座標，起點已退回預設「捷運忠孝復興站」。',
+      text: t(localeRef.current, 'revokedToast'),
       isWarn: false,
     });
-    showToast('🔒 已撤回定位授權並清除後端保存之即時座標');
+    showToast(`🔒 ${t(localeRef.current, 'revokedToast')}`);
   }, [clearPendingBackendSync, ensureTileProviderForCoords, showToast, stopGeoWatch, updateOrigin]);
 
   /* ========================================================================
@@ -756,19 +783,19 @@ export default function NightlifeMapClient() {
     const clock = getCurrentTaipeiClock();
 
     for (const venue of DAAN_VENUES) {
-      if (!matchesVenueKeyword(venue, keyword)) continue;
+      if (!matchesVenueKeyword(venue, keyword, locale)) continue;
 
       let openState: VenueOpenState;
       if (timeMode === 'hour') {
-        openState = evaluateVenueOpenState(venue, selectedHour);
+        openState = evaluateVenueOpenState(venue, selectedHour, locale);
         if (!openState.isOpen) continue;
       } else if (clock.nightHour >= 21 && clock.nightHour <= 28) {
-        openState = evaluateVenueOpenState(venue, clock.nightHour);
+        openState = evaluateVenueOpenState(venue, clock.nightHour, locale);
       } else {
         openState = {
           isOpen: true,
           isClosingSoon: false,
-          badgeText: venue.is24Hours ? '24H 全天候' : '深夜營業',
+          badgeText: t(locale, venue.is24Hours ? 'allDay' : 'open'),
         };
       }
 
@@ -778,7 +805,8 @@ export default function NightlifeMapClient() {
         timeMode,
         selectedHour,
         activeTravelMode,
-        null
+        null,
+        locale
       );
       matched.push({ venue, openState, travel });
     }
@@ -819,7 +847,7 @@ export default function NightlifeMapClient() {
     });
 
     return { processedVenues: filtered, categoryCounts: counts };
-  }, [activeTravelMode, category, keyword, origin, selectedHour, sortBy, timeMode]);
+  }, [activeTravelMode, category, keyword, locale, origin, selectedHour, sortBy, timeMode]);
 
   const selectedVenue = useMemo(
     () => (selectedVenueId ? DAAN_VENUES.find((v) => v.id === selectedVenueId) ?? null : null),
@@ -841,7 +869,8 @@ export default function NightlifeMapClient() {
       timeMode,
       selectedHour,
       activeTravelMode,
-      isStationWalk ? null : activeRoutingOverride
+      isStationWalk ? null : activeRoutingOverride,
+      locale
     );
     if (selectedMetroTrip) {
       travel.modes.transit = stationWalkMode(
@@ -850,7 +879,8 @@ export default function NightlifeMapClient() {
         timeMode,
         selectedHour,
         isStationWalk ? activeRoutingOverride : null,
-        selectedMetroTrip
+        selectedMetroTrip,
+        locale
       );
     }
     return travel;
@@ -858,6 +888,7 @@ export default function NightlifeMapClient() {
     activeRoutingOverride,
     activeTravelMode,
     isStationWalk,
+    locale,
     origin,
     selectedHour,
     selectedMetroTrip,
@@ -870,14 +901,14 @@ export default function NightlifeMapClient() {
     const clock = getCurrentTaipeiClock();
     const evalHour = timeMode === 'hour' ? selectedHour : clock.nightHour;
     if (timeMode === 'hour' || (evalHour >= 21 && evalHour <= 28)) {
-      return evaluateVenueOpenState(selectedVenue, evalHour);
+      return evaluateVenueOpenState(selectedVenue, evalHour, locale);
     }
     return {
       isOpen: true,
       isClosingSoon: false,
-      badgeText: selectedVenue.is24Hours ? '24H 營業中' : '深夜營業',
+      badgeText: t(locale, selectedVenue.is24Hours ? 'allDay' : 'open'),
     };
-  }, [selectedHour, selectedVenue, timeMode]);
+  }, [locale, selectedHour, selectedVenue, timeMode]);
 
   /* ========================================================================
      8. Leaflet 地圖生命週期、標記同步與短距離路線膠囊防重疊繪製
@@ -891,7 +922,8 @@ export default function NightlifeMapClient() {
       mode: TravelMode,
       source: RouteDataSource,
       isEstimated = false,
-      trip: MetroTripPlan | null = null
+      trip: MetroTripPlan | null = null,
+      currentLocale: Locale = 'zh-Hant'
     ) => {
       const map = mapRef.current;
       const routeGroup = routeLayerRef.current;
@@ -937,7 +969,9 @@ export default function NightlifeMapClient() {
               fillColor: segment.line.color,
               fillOpacity: 1,
             })
-              .bindTooltip(escapeHtml(boarding.name), { className: 'daan-tooltip' })
+              .bindTooltip(escapeHtml(stationName(currentLocale, boarding.name)), {
+                className: 'daan-tooltip',
+              })
               .addTo(routeGroup);
           }
         }
@@ -979,7 +1013,7 @@ export default function NightlifeMapClient() {
           fillColor: routeColor,
           fillOpacity: 1,
         })
-          .bindTooltip(escapeHtml(station.name), {
+          .bindTooltip(escapeHtml(stationName(currentLocale, station.name)), {
             permanent: true,
             direction: 'top',
             className: 'daan-tooltip',
@@ -1021,7 +1055,11 @@ export default function NightlifeMapClient() {
         ? formatRoadKmText(modeObj.distanceKm)
         : travel.roadKmText;
       const primaryEtaLabel = trip
-        ? `🚶 出站 ${modeObj.exitMinutes ?? modeObj.minutes ?? 1} 分`
+        ? escapeHtml(
+            t(currentLocale, 'exitWalkShort', {
+              n: modeObj.exitMinutes ?? modeObj.minutes ?? 1,
+            })
+          )
         : `${modeObj.icon} ${escapeHtml(modeObj.etaText)}`;
 
       const badge = L.divIcon({
@@ -1032,7 +1070,7 @@ export default function NightlifeMapClient() {
           <div class="route-eta-pill" style="border-color:${routeColor};">
             <span>${primaryEtaLabel}</span>
             <span style="opacity:0.5;">|</span>
-            <span>${isEstimated ? '估算 · ' : ''}${escapeHtml(modeDistText)}</span>
+            <span>${isEstimated ? `${escapeHtml(t(currentLocale, 'estimate'))} · ` : ''}${escapeHtml(modeDistText)}</span>
           </div>
         `,
       });
@@ -1132,6 +1170,13 @@ export default function NightlifeMapClient() {
     stopGeoWatch,
     updateOrigin,
   ]);
+
+  // 同步 6 語系持久化、html lang 與頁面標題
+  useEffect(() => {
+    saveLocale(locale);
+    document.documentElement.lang = locale;
+    document.title = t(locale, 'title');
+  }, [locale]);
 
   // 同步台北時鐘與 body 屬性（basemapMode / mobileView）
   useEffect(() => {
@@ -1283,10 +1328,13 @@ export default function NightlifeMapClient() {
         typeof origin.accuracy === 'number' && origin.accuracy > 0
           ? ` (±${Math.round(origin.accuracy)}m)`
           : '';
-      badgeHtml = `<span class="user-origin-badge">📍 您目前的位置${escapeHtml(accSuffix)}</span>`;
+      badgeHtml = `<span class="user-origin-badge">📍 ${escapeHtml(
+        t(locale, 'yourLocation')
+      )}${escapeHtml(accSuffix)}</span>`;
     } else if (origin.source === 'ip') {
-      badgeHtml =
-        '<span class="user-origin-badge user-origin-badge--ip">🌐 約略位置（可拖曳微調）</span>';
+      badgeHtml = `<span class="user-origin-badge user-origin-badge--ip">🌐 ${escapeHtml(
+        t(locale, 'approxLocation')
+      )}</span>`;
     }
 
     const icon = L.divIcon({
@@ -1294,7 +1342,7 @@ export default function NightlifeMapClient() {
       iconSize: [40, 40],
       iconAnchor: [20, 20],
       html: `
-        <div class="user-blue-dot-wrap" title="可拖曳調整出發點">
+        <div class="user-blue-dot-wrap" title="${escapeHtml(t(locale, 'dragHint'))}">
           ${badgeHtml}
           <span class="user-blue-pulse"></span>
           <span class="user-blue-core"></span>
@@ -1340,7 +1388,11 @@ export default function NightlifeMapClient() {
     }
 
     originMarkerRef.current.setTooltipContent(
-      `<strong>出發點：${escapeHtml(origin.name)}</strong><br/><span style="color:#94a3b8;font-size:11px;">可拖曳藍點微調位置</span>`
+      `<strong>${escapeHtml(
+        t(locale, 'from', { station: stationName(locale, origin.name) })
+      )}</strong><br/><span style="color:#bcaecc;font-size:11px;">${escapeHtml(
+        t(locale, 'dragHint')
+      )}</span>`
     );
 
     // GPS 精準度半徑圈（<= 1500m）
@@ -1370,7 +1422,7 @@ export default function NightlifeMapClient() {
       map.removeLayer(originCircleRef.current);
       originCircleRef.current = null;
     }
-  }, [origin, showToast, stopGeoWatch, updateOrigin]);
+  }, [locale, origin, showToast, stopGeoWatch, updateOrigin]);
 
   // 同步全部深夜場所發光標記（支援 50 間以上順暢篩選與點選）
   const handleSelectVenue = useCallback((venueId: string, scrollCard: boolean) => {
@@ -1411,19 +1463,22 @@ export default function NightlifeMapClient() {
         className: 'daan-marker-wrapper',
         iconSize: [36, 36],
         iconAnchor: [18, 18],
-        html: `<div class="${pinClasses}"><span>${meta.emoji}</span>${labelHtml}</div>`,
+        html: `<div class="${pinClasses}">${mapSymbolSvg(meta.key)}${labelHtml}</div>`,
       });
 
       const marker = L.marker([venue.lat, venue.lng], {
         icon,
+        title: venue.name,
         zIndexOffset: isSelected ? 800 : 100,
       });
 
       marker.bindTooltip(
         `<div>
-          <strong>${meta.emoji} ${escapeHtml(venue.name)}</strong>
-          <div style="color:#94a3b8;font-size:11px;margin-top:2px;">
-            ${escapeHtml(venue.area)} · ★ ${venue.rating.toFixed(1)} · 距離 ${escapeHtml(travel.roadKmText)}
+          <strong>${escapeHtml(venue.name)}</strong>
+          <div style="color:#bcaecc;font-size:11px;margin-top:2px;">
+            ${escapeHtml(venue.area)} · ★ ${venue.rating.toFixed(1)} · ${escapeHtml(
+          t(locale, 'distanceFrom', { dist: travel.roadKmText })
+        )}
           </div>
         </div>`,
         { direction: 'top', offset: [0, -18], className: 'daan-tooltip' }
@@ -1434,8 +1489,9 @@ export default function NightlifeMapClient() {
       });
 
       marker.addTo(markersLayer);
+      marker.getElement()?.setAttribute('aria-label', venue.name);
     }
-  }, [handleSelectVenue, processedVenues, selectedVenueId]);
+  }, [handleSelectVenue, locale, processedVenues, selectedVenueId]);
 
   // 選中場所、起點或交通方式變更時繪製路線（支援台北捷運三段式路線＋FOSSGIS 步行與 OSRM 街道路徑）
   useEffect(() => {
@@ -1445,6 +1501,7 @@ export default function NightlifeMapClient() {
       setActiveRouteSource('local');
       setActiveRoutingOverride(null);
       activeRouteLatLngsRef.current = null;
+      lastCameraRouteKeyRef.current = '';
       return;
     }
 
@@ -1461,7 +1518,8 @@ export default function NightlifeMapClient() {
       timeMode,
       selectedHour,
       activeTravelMode,
-      null
+      null,
+      locale
     );
     if (station) {
       localTravel.modes.transit = stationWalkMode(
@@ -1470,16 +1528,30 @@ export default function NightlifeMapClient() {
         timeMode,
         selectedHour,
         null,
-        trip
+        trip,
+        locale
       );
     }
 
     setActiveRouteSource('local');
     setActiveRoutingOverride(null);
     activeRouteLatLngsRef.current = fallbackLatLngs;
-    drawRouteOnMap(fallbackLatLngs, selectedVenue, localTravel, activeTravelMode, 'local', true, trip);
+    drawRouteOnMap(
+      fallbackLatLngs,
+      selectedVenue,
+      localTravel,
+      activeTravelMode,
+      'local',
+      true,
+      trip,
+      locale
+    );
 
-    if (mapRef.current) {
+    const cameraKey = `${selectedVenue.id}|${originSnap.lat.toFixed(5)}|${originSnap.lng.toFixed(
+      5
+    )}|${activeTravelMode}`;
+    if (mapRef.current && lastCameraRouteKeyRef.current !== cameraKey) {
+      lastCameraRouteKeyRef.current = cameraKey;
       const boundPoints: Array<[number, number]> = [
         [routeOrigin.lat, routeOrigin.lng],
         [selectedVenue.lat, selectedVenue.lng],
@@ -1523,7 +1595,8 @@ export default function NightlifeMapClient() {
         timeMode,
         selectedHour,
         activeTravelMode,
-        station ? null : override
+        station ? null : override,
+        locale
       );
       if (station) {
         updatedTravel.modes.transit = stationWalkMode(
@@ -1532,7 +1605,8 @@ export default function NightlifeMapClient() {
           timeMode,
           selectedHour,
           override,
-          trip
+          trip,
+          locale
         );
       }
       setActiveRouteSource('osrm');
@@ -1545,14 +1619,24 @@ export default function NightlifeMapClient() {
         activeTravelMode,
         'osrm',
         false,
-        trip
+        trip,
+        locale
       );
     });
 
     return () => {
       cancelled = true;
     };
-  }, [activeTravelMode, drawRouteOnMap, origin.lat, origin.lng, selectedHour, selectedVenue, timeMode]);
+  }, [
+    activeTravelMode,
+    drawRouteOnMap,
+    locale,
+    origin.lat,
+    origin.lng,
+    selectedHour,
+    selectedVenue,
+    timeMode,
+  ]);
 
   // Esc 鍵關閉選點模式或詳情卡
   useEffect(() => {
@@ -1624,6 +1708,73 @@ export default function NightlifeMapClient() {
   }, []);
 
   /**
+   * 依當前語系渲染 YouBike 2.0 標記（SVG 單車圖示＋多語可借／可還彈出視窗）
+   */
+  const renderYouBikeLayer = useCallback(
+    (
+      stations: YouBikeStation[],
+      updatedAt: string | undefined,
+      stale: boolean | undefined,
+      currentLocale: Locale
+    ) => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      youBikeLayerRef.current?.remove();
+      const layer = L.layerGroup();
+      const icon = L.divIcon({
+        className: 'youbike-marker',
+        html: mapSymbolSvg('bike'),
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+        popupAnchor: [0, -10],
+      });
+
+      for (const station of stations) {
+        if (!Number.isFinite(station.lat) || !Number.isFinite(station.lng)) continue;
+        const cleanName = String(station.name || 'YouBike').replace(/^YouBike2\.0_/, '');
+        const availText = station.active
+          ? t(currentLocale, 'availability', {
+              rent: station.availableRent,
+              free: station.availableReturn,
+            })
+          : t(currentLocale, 'inactive');
+        const timeStr = station.infoTime || updatedAt || '—';
+
+        L.marker([station.lat, station.lng], {
+          icon,
+          title: cleanName,
+          alt: `YouBike ${cleanName}`,
+        })
+          .bindPopup(
+            `<strong>${escapeHtml(cleanName)}</strong><br/>${escapeHtml(availText)}<br/>${escapeHtml(
+              station.address || ''
+            )}<br/><small>${escapeHtml(t(currentLocale, 'updated'))} ${escapeHtml(timeStr)}</small>`
+          )
+          .addTo(layer);
+      }
+
+      youBikeLayerRef.current = layer.addTo(map);
+      setYouBikeStatusText(
+        `${t(currentLocale, 'bikeCount', { n: stations.length })}${
+          stale ? t(currentLocale, 'bikeStale') : ''
+        }`
+      );
+    },
+    []
+  );
+
+  // 切換語系時即時更新已開啟的 YouBike 圖層與狀態文字（無需重複打 API）
+  useEffect(() => {
+    if (youBikeVisibleRef.current && youBikeDataRef.current) {
+      const { stations, updatedAt, stale } = youBikeDataRef.current;
+      renderYouBikeLayer(stations, updatedAt, stale, locale);
+    } else if (youBikeErrorRef.current) {
+      setYouBikeStatusText(t(locale, 'bikeError'));
+    }
+  }, [locale, renderYouBikeLayer]);
+
+  /**
    * 切換大安區 YouBike 2.0 即時站點圖層（透過 Next.js 後端代理 GET /api/youbike，免 CORS 與大檔延遲）
    */
   const handleToggleYouBike = useCallback(async () => {
@@ -1633,6 +1784,7 @@ export default function NightlifeMapClient() {
     const nextVisible = !youBikeVisibleRef.current;
     youBikeVisibleRef.current = nextVisible;
     setYouBikeVisible(nextVisible);
+    youBikeErrorRef.current = false;
 
     if (!nextVisible) {
       youBikeAbortRef.current?.abort();
@@ -1643,7 +1795,7 @@ export default function NightlifeMapClient() {
       return;
     }
 
-    setYouBikeStatusText('載入 YouBike 站點…');
+    setYouBikeStatusText(t(localeRef.current, 'loadingBike'));
     youBikeAbortRef.current?.abort();
     const controller = new AbortController();
     youBikeAbortRef.current = controller;
@@ -1666,53 +1818,25 @@ export default function NightlifeMapClient() {
         throw new Error(data.error?.message || 'No YouBike stations');
       }
 
-      youBikeLayerRef.current?.remove();
-      const layer = L.layerGroup();
-      const icon = L.divIcon({
-        className: 'youbike-marker',
-        html: '<span aria-hidden="true">🚲</span>',
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-        popupAnchor: [0, -10],
-      });
-
-      for (const station of stations) {
-        if (!Number.isFinite(station.lat) || !Number.isFinite(station.lng)) continue;
-        const cleanName = String(station.name || 'YouBike 站點').replace(/^YouBike2\.0_/, '');
-        const availText = station.active
-          ? `可借 ${escapeHtml(station.availableRent)} 輛 · 可還 ${escapeHtml(station.availableReturn)} 格`
-          : '暫停營運';
-        const timeStr = station.infoTime || data.updatedAt || '—';
-
-        L.marker([station.lat, station.lng], {
-          icon,
-          title: cleanName,
-          alt: `YouBike ${cleanName}`,
-        })
-          .bindPopup(
-            `<strong>${escapeHtml(cleanName)}</strong><br/>${availText}<br/>${escapeHtml(
-              station.address || ''
-            )}<br/><small>更新 ${escapeHtml(timeStr)}</small>`
-          )
-          .addTo(layer);
-      }
-
-      youBikeLayerRef.current = layer.addTo(map);
-      setYouBikeStatusText(
-        `大安區 ${stations.length} 個 YouBike 站點${data.stale ? '（快取）' : ''}`
-      );
+      youBikeDataRef.current = {
+        stations,
+        updatedAt: data.updatedAt,
+        stale: data.stale,
+      };
+      renderYouBikeLayer(stations, data.updatedAt, data.stale, localeRef.current);
     } catch {
       if (youBikeAbortRef.current !== controller) return;
       youBikeVisibleRef.current = false;
+      youBikeErrorRef.current = true;
       setYouBikeVisible(false);
-      setYouBikeStatusText('YouBike 資料暫時無法載入，請再按一次重試。');
+      setYouBikeStatusText(t(localeRef.current, 'bikeError'));
     } finally {
       window.clearTimeout(timeoutId);
       if (youBikeAbortRef.current === controller) {
         youBikeAbortRef.current = null;
       }
     }
-  }, []);
+  }, [renderYouBikeLayer]);
 
   /* ========================================================================
      10. 衍生顯示文字與 JSX 渲染
@@ -1722,69 +1846,122 @@ export default function NightlifeMapClient() {
     if (backendOffline) {
       return {
         cls: 'backend-sync-badge--offline',
-        text: '🟡 後端離線（本機定位仍可運作）',
+        text: `🟡 ${t(locale, 'backendOffline')}`,
       };
     }
     if (backendSyncing) {
       return {
         cls: 'backend-sync-badge--syncing',
-        text: '🔄 正在同步即時座標至後端…',
+        text: `🔄 ${t(locale, 'backendSyncing')}`,
       };
     }
     if (backendConsentStatus === 'granted') {
       return {
         cls: 'backend-sync-badge--granted',
         text: lastBackendSyncAt
-          ? `🟢 已同步至後端（${formatSyncTimeLabel(lastBackendSyncAt)}）`
-          : '🟢 後端已授權同步',
+          ? `🟢 ${t(locale, 'backendSynced', { time: formatSyncTimeLabel(lastBackendSyncAt) })}`
+          : `🟢 ${t(locale, 'backendGranted')}`,
       };
     }
     if (backendConsentStatus === 'revoked') {
       return {
         cls: 'backend-sync-badge--revoked',
-        text: '🔒 已撤回定位授權（後端無座標）',
+        text: `🔒 ${t(locale, 'backendRevoked')}`,
       };
     }
     return {
       cls: 'backend-sync-badge--unset',
-      text: '⚪ 尚未授權後端定位同步',
+      text: `⚪ ${t(locale, 'backendUnset')}`,
     };
-  }, [backendConsentStatus, backendOffline, backendSyncing, lastBackendSyncAt]);
+  }, [backendConsentStatus, backendOffline, backendSyncing, lastBackendSyncAt, locale]);
 
   const activeModeObj = selectedVenueTravel ? selectedVenueTravel.modes[activeTravelMode] : null;
   const sourceBadgeMeta =
     activeRouteSource === 'google'
-      ? { cls: 'route-source-badge--google', label: '⚡ Google 實時路況' }
+      ? { cls: 'route-source-badge--google', label: '⚡ Google Live' }
       : activeRouteSource === 'osrm'
-      ? { cls: 'route-source-badge--osrm', label: '🗺️ OSRM 實時路網' }
-      : { cls: 'route-source-badge--local', label: '📐 本地估算' };
+      ? { cls: 'route-source-badge--osrm', label: `OSRM · ${t(locale, 'road')}` }
+      : { cls: 'route-source-badge--local', label: t(locale, 'estimate') };
+
+  const locateBtnText =
+    locatingPhase === 'ip'
+      ? t(locale, 'locatingIp')
+      : locatingPhase === 'gps'
+      ? t(locale, 'locating')
+      : t(locale, 'locate');
+
+  const localizedOriginName = stationName(locale, origin.name);
+  const consentDeclineLabel =
+    locale === 'zh-Hant'
+      ? `暫不使用（先用${origin.name.replace(/（.*?）|\(.*?\)/g, '').trim() || '捷運忠孝復興站'}）`
+      : t(locale, 'consentNo');
 
   return (
     <>
+      {/* 跨語系中性 SVG 地圖圖示庫（宵夜／酒吧／KTV／YouBike） */}
+      <svg
+        className="map-icon-library"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        width="0"
+        height="0"
+      >
+        <symbol id="map-icon-supper" viewBox="0 0 24 24">
+          <path d="M3 12h18a7 7 0 0 1-7 7h-4a7 7 0 0 1-7-7ZM9 21h6M7 9l2-5m3 5 2-6m3 6 2-5" />
+        </symbol>
+        <symbol id="map-icon-bar" viewBox="0 0 24 24">
+          <path d="M3 4h18l-9 10L3 4Zm3 4h12m-6 6v6m-4 0h8" />
+        </symbol>
+        <symbol id="map-icon-ktv" viewBox="0 0 24 24">
+          <rect x="9" y="3" width="6" height="12" rx="3" />
+          <path d="M6 11v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6" />
+        </symbol>
+        <symbol id="map-icon-bike" viewBox="0 0 24 24">
+          <circle cx="5" cy="17" r="4" />
+          <circle cx="19" cy="17" r="4" />
+          <path d="m5 17 4-7 4 7H5m8 0 4-9m2 9-3-12h3M7 10h4" />
+        </symbol>
+      </svg>
+
       <div className="app-shell">
         {/* 左側主控與探索清單面板 */}
-        <aside className="sidebar-panel" id="sidebarPanel" aria-label="探索篩選與場所清單">
+        <aside className="sidebar-panel" id="sidebarPanel" aria-label={t(locale, 'list')}>
           <header className="brand-header">
             <div className="brand-title-group">
               <span className="brand-kicker">TAIPEI DAAN · AFTER HOURS 21:00–04:00</span>
-              <h1 className="brand-title">台北大安・深夜享樂地圖</h1>
+              <h1 className="brand-title">{t(locale, 'title')}</h1>
             </div>
-            <div className="live-clock-pill" id="liveClockPill" title="目前台北時間">
-              <span className="live-dot" aria-hidden="true" />
-              <span>{clockText}</span>
+            <div className="brand-controls">
+              <select
+                id="languageSelect"
+                className="language-select"
+                aria-label={t(locale, 'language')}
+                value={locale}
+                onChange={(e) => setLocale(e.target.value as Locale)}
+              >
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value} lang={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <div className="live-clock-pill" id="liveClockPill" title="Taipei Time (UTC+8)">
+                <span className="live-dot" aria-hidden="true" />
+                <span>{clockText}</span>
+              </div>
             </div>
           </header>
 
           {/* 出發點定位、後端同步狀態與一鍵撤回授權 */}
-          <section className="origin-box" aria-label="出發起點與後端定位授權設定">
+          <section className="origin-box" aria-label={t(locale, 'origin')}>
             <div className="origin-current-row">
               <div className="origin-pin-badge" aria-hidden="true">
                 <span className="origin-pulse-dot" />
               </div>
               <div className="origin-info">
-                <span className="origin-label">目前出發起點</span>
+                <span className="origin-label">{t(locale, 'origin')}</span>
                 <strong className="origin-name" id="currentOriginName">
-                  {origin.name}
+                  {localizedOriginName}
                 </strong>
               </div>
               <span className="origin-coords" id="currentOriginCoords">
@@ -1797,12 +1974,12 @@ export default function NightlifeMapClient() {
                 type="button"
                 className="btn-origin-action"
                 id="btnLocateMe"
-                disabled={locatingLabel !== null}
+                disabled={locatingPhase !== null}
                 onClick={() => startDeviceGeolocation({ ensureBackendConsent: true })}
-                title="使用裝置 GPS 取得目前位置並同步至後端"
+                title={t(locale, 'locate')}
               >
                 <span aria-hidden="true">📍</span>
-                <span>{locatingLabel ?? '使用目前位置'}</span>
+                <span>{locateBtnText}</span>
               </button>
               <button
                 type="button"
@@ -1816,25 +1993,25 @@ export default function NightlifeMapClient() {
                     setMobileView('map');
                   }
                 }}
-                title="點擊地圖任意位置設定自訂起點"
+                title={t(locale, 'pick')}
               >
                 <span aria-hidden="true">📌</span>
-                <span>{isPickingOrigin ? '點擊地圖中…' : '地圖自訂起點'}</span>
+                <span>{isPickingOrigin ? t(locale, 'pickActive') : t(locale, 'pick')}</span>
               </button>
             </div>
 
             <div className="origin-preset-row">
               <label htmlFor="presetOriginSelect" className="sr-only">
-                快速切換大安區捷運站預設起點
+                {t(locale, 'preset')}
               </label>
               <div className="select-wrapper">
                 <span className="select-prefix" aria-hidden="true">
-                  🚇 起點快選：
+                  {t(locale, 'preset')}：
                 </span>
                 <select
                   id="presetOriginSelect"
                   className="preset-select"
-                  aria-label="快速切換大安區預設起點"
+                  aria-label={t(locale, 'preset')}
                   value={origin.source === 'preset' ? origin.id : ''}
                   onChange={(e) => {
                     const chosen = DAAN_PRESET_ORIGINS.find((p) => p.id === e.target.value);
@@ -1852,13 +2029,14 @@ export default function NightlifeMapClient() {
                       },
                       { fly: true, syncBackend: false }
                     );
-                    showToast(`🚇 起點已切換至「${chosen.name}」`);
+                    showToast(t(locale, 'from', { station: stationName(locale, chosen.name) }));
                   }}
                 >
-                  <option value="">— 選擇大安區捷運站／商圈預設起點 —</option>
+                  <option value="">— {t(locale, 'preset')} —</option>
                   {DAAN_PRESET_ORIGINS.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · {p.area}
+                      {stationName(locale, p.name)}
+                      {locale === 'zh-Hant' ? ` · ${p.area}` : ''}
                     </option>
                   ))}
                 </select>
@@ -1877,9 +2055,9 @@ export default function NightlifeMapClient() {
                   id="btnRevokeConsent"
                   disabled={revokingConsent}
                   onClick={() => void handleRevokeLocationConsent()}
-                  title="撤回後端定位授權並立即清除後端保存之座標"
+                  title={t(locale, 'revokeConsent')}
                 >
-                  {revokingConsent ? '撤回中…' : '🔒 撤回定位授權'}
+                  {revokingConsent ? t(locale, 'revoking') : `🔒 ${t(locale, 'revokeConsent')}`}
                 </button>
               ) : null}
             </div>
@@ -1896,7 +2074,7 @@ export default function NightlifeMapClient() {
           </section>
 
           {/* 搜尋、分類與 21:00–04:00 時間軸控制 */}
-          <search className="filter-controls" aria-label="搜尋與篩選深夜場所">
+          <search className="filter-controls" aria-label={t(locale, 'search')}>
             <div className="search-input-wrap">
               <svg
                 className="search-icon"
@@ -1917,15 +2095,15 @@ export default function NightlifeMapClient() {
                 className="search-input"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜尋店名、商圈（東區/通化/師大）、調酒、清粥…"
+                placeholder={t(locale, 'search')}
                 autoComplete="off"
-                aria-label="關鍵字搜尋店名、區域、子分類或標籤"
+                aria-label={t(locale, 'search')}
               />
               {keyword ? (
                 <button
                   type="button"
                   className="btn-clear-search"
-                  aria-label="清除搜尋關鍵字"
+                  aria-label={t(locale, 'clearSearch')}
                   onClick={() => setKeyword('')}
                 >
                   ✕
@@ -1933,13 +2111,13 @@ export default function NightlifeMapClient() {
               ) : null}
             </div>
 
-            <div className="category-pills" role="tablist" aria-label="場所分類篩選">
+            <div className="category-pills" role="tablist" aria-label={t(locale, 'all')}>
               {(
                 [
-                  { key: 'all', label: '全部', extra: '' },
-                  { key: 'supper', label: '🍜 宵夜', extra: 'cat-supper' },
-                  { key: 'bar', label: '🍸 酒吧', extra: 'cat-bar' },
-                  { key: 'ktv', label: '🎤 KTV', extra: 'cat-ktv' },
+                  { key: 'all', label: t(locale, 'all'), extra: '' },
+                  { key: 'supper', label: t(locale, 'supper'), extra: 'cat-supper' },
+                  { key: 'bar', label: t(locale, 'bar'), extra: 'cat-bar' },
+                  { key: 'ktv', label: t(locale, 'ktv'), extra: 'cat-ktv' },
                 ] as const
               ).map((pill) => {
                 const active = category === pill.key;
@@ -1962,12 +2140,11 @@ export default function NightlifeMapClient() {
             <div className="time-filter-card">
               <div className="time-card-header">
                 <div className="time-title-wrap">
-                  <span aria-hidden="true">🕘</span>
-                  <span>深夜營業時段</span>
+                  <span>{t(locale, 'hours')}</span>
                   <strong className="time-current-badge">
                     {timeMode === 'hour'
-                      ? `${formatHourLabel(selectedHour)} 營業中`
-                      : '任意時段 (21:00–04:00)'}
+                      ? `${formatHourLabel(selectedHour)} · ${t(locale, 'open')}`
+                      : `${t(locale, 'anytime')} (21:00–04:00)`}
                   </strong>
                 </div>
                 <div className="time-mode-btns">
@@ -1976,7 +2153,7 @@ export default function NightlifeMapClient() {
                     className={`btn-time-chip ${timeMode === 'any' ? 'is-active' : ''}`}
                     onClick={() => setTimeMode('any')}
                   >
-                    任意時段
+                    {t(locale, 'anytime')}
                   </button>
                   <button
                     type="button"
@@ -1989,7 +2166,7 @@ export default function NightlifeMapClient() {
                       setTimeMode('hour');
                     }}
                   >
-                    指定時刻
+                    {t(locale, 'specific')}
                   </button>
                 </div>
               </div>
@@ -2006,9 +2183,9 @@ export default function NightlifeMapClient() {
                     setTimeMode('hour');
                     setSelectedHour(Number(e.target.value));
                   }}
-                  aria-label="選擇深夜時段（21:00 至 04:00）"
+                  aria-label={t(locale, 'hours')}
                 />
-                <div className="time-ticks" role="group" aria-label="快速選擇整點時刻">
+                <div className="time-ticks" role="group" aria-label={t(locale, 'specific')}>
                   {TIME_TICKS.map((hour) => (
                     <button
                       key={hour}
@@ -2029,10 +2206,7 @@ export default function NightlifeMapClient() {
 
               {timeMode === 'hour' && selectedHour >= 24 ? (
                 <div className="time-transit-notice">
-                  <span aria-hidden="true">🚇</span>
-                  <span>
-                    午夜 00:00 後台北捷運多數班次已收班，建議改搭計程車、深夜公車或 YouBike。
-                  </span>
+                  <span>{t(locale, 'midnight')}</span>
                 </div>
               ) : null}
             </div>
@@ -2041,39 +2215,39 @@ export default function NightlifeMapClient() {
           {/* 結果統計與排序切換列 */}
           <div className="list-toolbar">
             <div className="result-summary">
-              共找到 <strong>{processedVenues.length}</strong> 間深夜好去處
+              <strong>{processedVenues.length}</strong> {t(locale, 'results')}
             </div>
             <div className="sort-control">
               <label htmlFor="sortSelect" className="sort-label">
-                排序
+                {t(locale, 'sort')}
               </label>
               <select
                 id="sortSelect"
                 className="sort-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
-                aria-label="場所清單排序方式"
+                aria-label={t(locale, 'sort')}
               >
-                <option value="distance">距離最近</option>
-                <option value="rating">評分最高</option>
-                <option value="late">營業最晚</option>
+                <option value="distance">{t(locale, 'nearest')}</option>
+                <option value="rating">{t(locale, 'rating')}</option>
+                <option value="late">{t(locale, 'latest')}</option>
               </select>
             </div>
           </div>
 
           {/* 場所卡片捲動清單 */}
-          <div className="venue-list-container" role="list" aria-label="深夜場所清單">
+          <div className="venue-list-container" role="list" aria-label={t(locale, 'list')}>
             {processedVenues.length === 0 ? (
               <div className="empty-state">
                 <div style={{ fontSize: 28 }}>🔍</div>
-                <h3>此篩選條件下暫無符合場所</h3>
-                <p>試試切換至「任意時段」、調整分類或清除搜尋關鍵字，探索更多大安深夜聚點。</p>
+                <h3>{t(locale, 'emptyTitle')}</h3>
+                <p>{t(locale, 'emptyDesc')}</p>
                 <button
                   type="button"
                   className="btn-reset-filters"
                   onClick={handleResetAllFilters}
                 >
-                  重設所有篩選條件
+                  {t(locale, 'resetFilters')}
                 </button>
               </div>
             ) : (
@@ -2085,6 +2259,10 @@ export default function NightlifeMapClient() {
                   : openState.isClosingSoon
                   ? 'status-pill--closing'
                   : 'status-pill--open';
+                const summaryLine =
+                  venueText(locale, venue, 'highlight') ||
+                  venueText(locale, venue, 'description') ||
+                  venue.address;
 
                 return (
                   <article
@@ -2093,7 +2271,9 @@ export default function NightlifeMapClient() {
                     data-venue-id={venue.id}
                     role="listitem"
                     tabIndex={0}
-                    aria-label={`${venue.name}，距離 ${travel.roadKmText}`}
+                    aria-label={`${venue.name}, ${t(locale, 'distanceFrom', {
+                      dist: travel.roadKmText,
+                    })}`}
                     onClick={() => handleSelectVenue(venue.id, false)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -2106,7 +2286,7 @@ export default function NightlifeMapClient() {
                       <div className="venue-title-wrap">
                         <div className="venue-cat-row">
                           <span className={`cat-badge cat-badge--${meta.key}`}>
-                            {meta.emoji} {venue.subCategory}
+                            {venue.subCategory}
                           </span>
                           <span className="venue-area-chip">📍 {venue.area}</span>
                         </div>
@@ -2120,10 +2300,10 @@ export default function NightlifeMapClient() {
 
                     <div className="venue-hours-row">
                       <span className={`status-pill ${statusClass}`}>● {openState.badgeText}</span>
-                      <span className="hours-text">{venue.hoursText}</span>
+                      <span className="hours-text">{venueText(locale, venue, 'hoursText')}</span>
                     </div>
 
-                    <p className="venue-highlight-line">{venue.highlight || venue.description}</p>
+                    <p className="venue-highlight-line">{summaryLine}</p>
 
                     {venue.tags.length > 0 ? (
                       <div className="venue-tags-row">
@@ -2136,7 +2316,9 @@ export default function NightlifeMapClient() {
                     ) : null}
 
                     <div className="venue-eta-strip">
-                      <span className="distance-badge">距起點 {travel.roadKmText}</span>
+                      <span className="distance-badge">
+                        {t(locale, 'distanceFrom', { dist: travel.roadKmText })}
+                      </span>
                       <div className="eta-mini-pills">
                         <span className="eta-mini">{travel.modes.walking.shortLabel}</span>
                         <span className="eta-mini">{travel.modes.bicycling.shortLabel}</span>
@@ -2151,7 +2333,7 @@ export default function NightlifeMapClient() {
         </aside>
 
         {/* 右側全螢幕互動地圖區 */}
-        <main className="map-stage" aria-label="大安區深夜互動地圖">
+        <main className="map-stage" aria-label={t(locale, 'map')}>
           <div
             ref={mapContainerRef}
             id="nightlifeMap"
@@ -2161,13 +2343,13 @@ export default function NightlifeMapClient() {
           {isPickingOrigin ? (
             <div className="map-pick-banner" role="status" aria-live="polite">
               <span className="pick-banner-dot" aria-hidden="true" />
-              <span>請直接點擊地圖上任意位置設定出發起點，系統將即時重算所有交通耗時</span>
+              <span>{t(locale, 'pickBanner')}</span>
               <button
                 type="button"
                 className="btn-cancel-pick"
                 onClick={() => setIsPickingOrigin(false)}
               >
-                取消 (Esc)
+                {t(locale, 'cancelEsc')}
               </button>
             </div>
           ) : null}
@@ -2179,40 +2361,36 @@ export default function NightlifeMapClient() {
               className={`map-ctrl-btn ${lastUserLocation ? 'is-located' : ''}`}
               id="btnFocusMyLocation"
               onClick={handleFocusMyLocation}
-              title="飛至我的目前位置（若尚未定位將立即定位）"
+              title={t(locale, 'locate')}
             >
-              <span aria-hidden="true">📍</span>
-              <span>我的位置</span>
+              <span>{t(locale, 'myLocation')}</span>
             </button>
             <button
               type="button"
               className="map-ctrl-btn"
               id="btnToggleBasemap"
               onClick={() => setBasemapMode((m) => (m === 'dark' ? 'light' : 'dark'))}
-              title="切換深夜暗色與街道明亮底圖"
+              title={basemapMode === 'dark' ? t(locale, 'light') : t(locale, 'dark')}
             >
-              <span aria-hidden="true">{basemapMode === 'dark' ? '☀️' : '🌙'}</span>
-              <span>{basemapMode === 'dark' ? '街道明亮' : '深夜暗色'}</span>
+              <span>{basemapMode === 'dark' ? t(locale, 'light') : t(locale, 'dark')}</span>
             </button>
             <button
               type="button"
               className="map-ctrl-btn"
               id="btnResetView"
               onClick={handleResetView}
-              title="回到大安區預設中心視角"
+              title={t(locale, 'center')}
             >
-              <span aria-hidden="true">🎯</span>
-              <span>大安核心</span>
+              <span>{t(locale, 'center')}</span>
             </button>
             <button
               type="button"
               className="map-ctrl-btn"
               id="btnFitBounds"
               onClick={handleFitBounds}
-              title="縮放地圖以顯示目前所有篩選場所"
+              title={t(locale, 'overview')}
             >
-              <span aria-hidden="true">🗺️</span>
-              <span>總覽標記</span>
+              <span>{t(locale, 'overview')}</span>
             </button>
             <button
               type="button"
@@ -2220,10 +2398,9 @@ export default function NightlifeMapClient() {
               id="btnYouBike"
               aria-pressed={youBikeVisible}
               onClick={() => void handleToggleYouBike()}
-              title="顯示或隱藏大安區 YouBike 2.0 即時站點與可借車數"
+              title={t(locale, 'youbike')}
             >
-              <span aria-hidden="true">🚲</span>
-              <span>YouBike 站點</span>
+              <span>{t(locale, 'youbike')}</span>
             </button>
             {youBikeStatusText ? (
               <span id="youBikeStatus" className="youbike-status" role="status">
@@ -2232,22 +2409,35 @@ export default function NightlifeMapClient() {
             ) : null}
           </div>
 
-          <div className="map-legend-pill" aria-label="地圖標記圖例">
+          {/* 跨語系 SVG 圖示地圖圖例（開啟 YouBike 時動態顯示 YouBike 圖例項） */}
+          <div className="map-legend-pill" aria-label={t(locale, 'map')}>
             <span className="legend-item">
               <i className="legend-dot dot-origin" />
-              起點
+              <span>{t(locale, 'origin')}</span>
             </span>
-            <span className="legend-item">
-              <i className="legend-dot dot-supper" />
-              宵夜
+            <span className="legend-item legend-supper">
+              <svg className="map-symbol" aria-hidden="true">
+                <use href="#map-icon-supper" />
+              </svg>
+              <span>{t(locale, 'supper')}</span>
             </span>
-            <span className="legend-item">
-              <i className="legend-dot dot-bar" />
-              酒吧
+            <span className="legend-item legend-bar">
+              <svg className="map-symbol" aria-hidden="true">
+                <use href="#map-icon-bar" />
+              </svg>
+              <span>{t(locale, 'bar')}</span>
             </span>
-            <span className="legend-item">
-              <i className="legend-dot dot-ktv" />
-              KTV
+            <span className="legend-item legend-ktv">
+              <svg className="map-symbol" aria-hidden="true">
+                <use href="#map-icon-ktv" />
+              </svg>
+              <span>{t(locale, 'ktv')}</span>
+            </span>
+            <span className="legend-item legend-bike" id="youBikeLegend" hidden={!youBikeVisible}>
+              <svg className="map-symbol" aria-hidden="true">
+                <use href="#map-icon-bike" />
+              </svg>
+              <span>{t(locale, 'youbike')}</span>
             </span>
           </div>
 
@@ -2256,13 +2446,13 @@ export default function NightlifeMapClient() {
             <section
               className="detail-sheet"
               id="detailSheet"
-              aria-label="場所詳細資訊與交通時間比較"
+              aria-label={selectedVenue.name}
             >
               <div className="detail-drag-handle" aria-hidden="true" />
               <button
                 type="button"
                 className="btn-close-detail"
-                aria-label="關閉場所詳情"
+                aria-label={t(locale, 'closeDetail')}
                 onClick={() => setSelectedVenueId(null)}
               >
                 ✕
@@ -2272,7 +2462,7 @@ export default function NightlifeMapClient() {
                 <div className="detail-header">
                   <div className="venue-cat-row">
                     <span className={`cat-badge cat-badge--${selectedVenue.category}`}>
-                      {CATEGORY_META[selectedVenue.category].emoji} {selectedVenue.subCategory}
+                      {selectedVenue.subCategory}
                     </span>
                     <span
                       className={`status-pill ${
@@ -2292,7 +2482,7 @@ export default function NightlifeMapClient() {
                   <div className="detail-meta-row">
                     <span>📍 {selectedVenue.area}</span>
                     <span>·</span>
-                    <span>🕒 {selectedVenue.hoursText}</span>
+                    <span>🕒 {venueText(locale, selectedVenue, 'hoursText')}</span>
                   </div>
                 </div>
 
@@ -2302,15 +2492,20 @@ export default function NightlifeMapClient() {
                 </div>
 
                 {selectedVenue.description ? (
-                  <p className="detail-desc">{selectedVenue.description}</p>
+                  <p className="detail-desc">{venueText(locale, selectedVenue, 'description')}</p>
                 ) : null}
 
                 {selectedVenue.highlight ? (
                   <div
                     className={`detail-highlight-box detail-highlight-box--${selectedVenue.category}`}
                   >
-                    <strong>✨ {CATEGORY_META[selectedVenue.category].highlightLabel}：</strong>
-                    {selectedVenue.highlight}
+                    <strong>
+                      {locale === 'zh-Hant'
+                        ? CATEGORY_META[selectedVenue.category].highlightLabel
+                        : t(locale, 'highlight')}
+                      {' · '}
+                    </strong>
+                    {venueText(locale, selectedVenue, 'highlight')}
                   </div>
                 ) : null}
 
@@ -2326,7 +2521,9 @@ export default function NightlifeMapClient() {
 
                 <div className="transit-section-header">
                   <h3 className="transit-section-title">
-                    {isStationWalk ? '🚇 捷運搭乘與步行路線' : `🚀 從「${origin.name}」出發耗時比較`}
+                    {isStationWalk
+                      ? t(locale, 'route')
+                      : t(locale, 'from', { station: localizedOriginName })}
                   </h3>
                   <span className={`route-source-badge ${sourceBadgeMeta.cls}`}>
                     {sourceBadgeMeta.label} · {formatRoadKmText(activeModeObj.distanceKm)}
@@ -2337,15 +2534,10 @@ export default function NightlifeMapClient() {
                 selectedVenueTravel.modes.transit.unavailable ? (
                   <div className="transit-mrt-alert" role="note">
                     ⚠️{' '}
-                    <strong>
-                      {selectedVenueTravel.modes.transit.unavailable
-                        ? '大眾運輸班次提醒：'
-                        : '午夜收班提醒：'}
-                    </strong>
                     {selectedVenueTravel.modes.transit.unavailable &&
                     selectedVenueTravel.modes.transit.reason
                       ? selectedVenueTravel.modes.transit.reason
-                      : '台北捷運多數班次已收班（00:00 後），建議改搭深夜公車／計程車或 YouBike！'}
+                      : t(locale, 'midnight')}
                   </div>
                 ) : null}
 
@@ -2370,13 +2562,13 @@ export default function NightlifeMapClient() {
                         data-travel-mode={modeKey}
                         aria-pressed={isActive}
                         onClick={() => setActiveTravelMode(modeKey)}
-                        title={`切換地圖預覽：${m.title}`}
+                        title={m.title}
                       >
                         <span className="transit-top-line">
                           <span className="transit-mode-name">
-                            {m.icon} {m.title}
+                            {m.title}
                             {modeKey === 'driving' && m.inTraffic ? (
-                              <span className="transit-traffic-pill">即時路況</span>
+                              <span className="transit-traffic-pill">Live</span>
                             ) : null}
                           </span>
                           <span className="transit-eta-value">{m.etaText}</span>
@@ -2398,39 +2590,54 @@ export default function NightlifeMapClient() {
 
                 {isStationWalk && selectedMetroTrip ? (
                   <div className="metro-itinerary-box">
-                    <ol className="metro-itinerary" aria-label="捷運搭乘步驟">
+                    <ol className="metro-itinerary" aria-label={t(locale, 'route')}>
                       {selectedMetroTrip.segments.length > 0 ? (
                         <li>
-                          從起點前往 <strong>{selectedMetroTrip.start.name}</strong>
-                          （地圖上為步行示意）
+                          {t(locale, 'boarding', {
+                            station: stationName(locale, selectedMetroTrip.start.name),
+                          })}
                         </li>
                       ) : null}
                       {selectedMetroTrip.segments.map((segment, index) => {
                         const firstStop = segment.stops[0];
                         const lastStop = segment.stops[segment.stops.length - 1];
                         return (
-                          <li key={`${segment.line.name}-${index}`}>
-                            <strong style={{ color: segment.line.color }}>
-                              {segment.line.name}
-                            </strong>{' '}
-                            往 {segment.line.toward[segment.direction > 0 ? 1 : 0]}方向。在{' '}
-                            {firstStop?.name}
-                            {index > 0 ? '轉乘' : '上車'}，搭 {segment.stops.length - 1} 站到{' '}
-                            {lastStop?.name}。
+                          <li
+                            key={`${segment.line.name}-${index}`}
+                            style={{
+                              borderInlineStart: `2px solid ${segment.line.color}`,
+                              paddingInlineStart: 6,
+                            }}
+                          >
+                            {index > 0 ? (
+                              <>
+                                <strong>{t(locale, 'transfer')}</strong> ·{' '}
+                              </>
+                            ) : null}
+                            {t(locale, 'ride', {
+                              line: metroLine(locale, segment.line.name),
+                              direction: metroDirection(
+                                locale,
+                                segment.line.toward[segment.direction > 0 ? 1 : 0]
+                              ),
+                              start: stationName(locale, firstStop?.name ?? ''),
+                              end: stationName(locale, lastStop?.name ?? ''),
+                              stops: segment.stops.length - 1,
+                            })}
                           </li>
                         );
                       })}
                       <li>
-                        從 <strong>{selectedMetroTrip.end.name}</strong> 出站，步行約{' '}
-                        {activeModeObj.exitMinutes ?? activeModeObj.minutes ?? 1} 分鐘到店家。
+                        {t(locale, 'exit', {
+                          station: stationName(locale, selectedMetroTrip.end.name),
+                          n: activeModeObj.exitMinutes ?? activeModeObj.minutes ?? 1,
+                        })}
                       </li>
                     </ol>
-                    <p className="transit-sub-note">
-                      市中心路網示意 · 時間含估算候車與轉乘，請確認末班車。
-                    </p>
+                    <p className="transit-sub-note">{t(locale, 'routeNote')}</p>
                     {activeRouteSource === 'osrm' ? (
                       <p className="transit-sub-note">
-                        步行路線由{' '}
+                        Routing by{' '}
                         <a
                           href="https://routing.openstreetmap.de/about.html"
                           target="_blank"
@@ -2438,21 +2645,13 @@ export default function NightlifeMapClient() {
                         >
                           FOSSGIS
                         </a>{' '}
-                        提供，地圖資料 ©{' '}
+                        · Map data ©{' '}
                         <a
                           href="https://www.openstreetmap.org/copyright"
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          OpenStreetMap 貢獻者
-                        </a>{' '}
-                        ·{' '}
-                        <a
-                          href="https://www.openstreetmap.org/fixthemap"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          回報地圖問題
+                          OpenStreetMap contributors
                         </a>
                       </p>
                     ) : null}
@@ -2466,7 +2665,7 @@ export default function NightlifeMapClient() {
                     rel="noopener noreferrer"
                     className="btn-gmaps-primary"
                   >
-                    <span>🧭 開啟 Google Maps 導航（{activeModeObj.icon}）</span>
+                    <span>{t(locale, 'maps')}</span>
                   </a>
                   <a
                     href={selectedVenue.googleMapsUrl}
@@ -2474,7 +2673,7 @@ export default function NightlifeMapClient() {
                     rel="noopener noreferrer"
                     className="btn-gmaps-secondary"
                   >
-                    <span>店家地標頁 ↗</span>
+                    <span>{t(locale, 'place')} ↗</span>
                   </a>
                 </div>
               </div>
@@ -2483,12 +2682,12 @@ export default function NightlifeMapClient() {
         </main>
 
         {/* 手機版底部檢視切換浮動膠囊 */}
-        <nav className="mobile-view-switcher" aria-label="切換手機版檢視模式">
+        <nav className="mobile-view-switcher" aria-label={t(locale, 'split')}>
           {(
             [
-              { key: 'split', icon: '🌗', label: '雙欄預覽' },
-              { key: 'map', icon: '🗺️', label: '全幅地圖' },
-              { key: 'list', icon: '📋', label: `場所清單 (${processedVenues.length})` },
+              { key: 'split', icon: '🌗', label: t(locale, 'split') },
+              { key: 'map', icon: '🗺️', label: t(locale, 'map') },
+              { key: 'list', icon: '📋', label: `${t(locale, 'list')} (${processedVenues.length})` },
             ] as const
           ).map((item) => (
             <button
@@ -2504,7 +2703,7 @@ export default function NightlifeMapClient() {
         </nav>
       </div>
 
-      {/* 開啟網站之裝置定位授權徵詢視窗（整合後端 Consent-First 授權說明） */}
+      {/* 開啟網站之裝置定位授權徵詢視窗（整合後端 Consent-First 授權與同步 6 語切換） */}
       <dialog
         ref={consentDialogRef}
         className="geo-consent-dialog"
@@ -2518,26 +2717,40 @@ export default function NightlifeMapClient() {
         }}
       >
         <div className="geo-consent-card">
+          <div className="geo-consent-lang-row">
+            <select
+              id="consentLanguageSelect"
+              className="language-select"
+              aria-label={t(locale, 'language')}
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+            >
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value} lang={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="geo-consent-icon-wrap" aria-hidden="true">
             <span className="geo-consent-ring" />
             <span className="geo-consent-core">📍</span>
           </div>
 
-          <span className="geo-consent-kicker">CONSENT-FIRST · 裝置與後端定位授權</span>
+          <span className="geo-consent-kicker">CONSENT-FIRST · LOCATION ACCESS</span>
           <h2 className="geo-consent-title" id="geoConsentTitle">
-            開啟即時定位並同步至深夜地圖？
+            {t(locale, 'consentTitle')}
           </h2>
           <p className="geo-consent-desc" id="geoConsentDesc">
-            開啟裝置定位後，地圖會自動以您的目前位置為起點，即時計算前往大安區宵夜、酒吧與 KTV
-            的步行、YouBike、計程車與大眾運輸時間；同意後將同時啟用裝置即時定位並授權同步至網站後端（以
-            HttpOnly 簽章 Cookie 保護，預設 30 分鐘過期），隨時可一鍵撤回並立即清除後端座標。
+            {t(locale, 'consentDesc')}
           </p>
 
           <div className="geo-consent-features" aria-hidden="true">
-            <span className="geo-feature-pill">🚶 步行步數</span>
+            <span className="geo-feature-pill">🚶 {t(locale, 'walk')}</span>
             <span className="geo-feature-pill">🚲 YouBike</span>
-            <span className="geo-feature-pill">🛵 深夜車資</span>
-            <span className="geo-feature-pill">🔒 隨時一鍵撤回</span>
+            <span className="geo-feature-pill">🚇 {t(locale, 'metro')}</span>
+            <span className="geo-feature-pill">🔒 {t(locale, 'revokeConsent')}</span>
           </div>
 
           <div className="geo-consent-actions">
@@ -2548,7 +2761,7 @@ export default function NightlifeMapClient() {
               autoFocus
               onClick={handleAcceptLocationConsent}
             >
-              📍 同意並使用我的位置
+              📍 {t(locale, 'consentYes')}
             </button>
             <button
               type="button"
@@ -2556,21 +2769,19 @@ export default function NightlifeMapClient() {
               id="btnGeoConsentDecline"
               onClick={handleDeclineLocationConsent}
             >
-              暫不使用（先用捷運忠孝復興站）
+              {consentDeclineLabel}
             </button>
           </div>
 
-          <p className="geo-consent-footnote">
-            按 <kbd>Esc</kbd> 或點選暫不使用皆可立即瀏覽，之後隨時可於左側「使用目前位置」重新開啟。
-          </p>
+          <p className="geo-consent-footnote">{t(locale, 'consentFootnote')}</p>
         </div>
       </dialog>
 
       {/* Toast 浮動提示 */}
       <div className="toast-container" aria-live="polite" aria-atomic="true">
-        {toasts.map((t) => (
-          <div key={t.id} className="toast-msg">
-            {t.message}
+        {toasts.map((toast) => (
+          <div key={toast.id} className="toast-msg">
+            {toast.message}
           </div>
         ))}
       </div>

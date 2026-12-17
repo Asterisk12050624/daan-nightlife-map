@@ -1,31 +1,33 @@
 /* ==========================================================================
    台北大安・深夜享樂地圖 (Daan After-Hours Map)
-   Google Maps Dark Mode × 台北都會微醺夜生活視覺設計系統
+   台北夜生活霓虹介面 × Next.js 深夜地圖視覺設計系統
    ========================================================================== */
 
 :root {
   color-scheme: dark;
 
   /* 核心背景與毛玻璃階層 */
-  --bg-canvas: #0b1020;
-  --bg-panel: rgba(13, 19, 36, 0.92);
-  --bg-panel-solid: #0f172a;
-  --bg-card: rgba(23, 33, 56, 0.72);
-  --bg-card-hover: rgba(31, 44, 74, 0.92);
-  --bg-card-active: rgba(37, 54, 92, 0.96);
-  --bg-glass-float: rgba(13, 20, 38, 0.86);
-  --bg-input: rgba(9, 14, 28, 0.78);
+  --bg-canvas: #0c0817;
+  --bg-panel: #140d22;
+  --bg-panel-solid: #171025;
+  --bg-card: #1c142c;
+  --bg-card-hover: #261a3b;
+  --bg-card-active: #2f1b40;
+  --bg-glass-float: rgba(21, 13, 36, 0.94);
+  --bg-input: #100a1f;
 
   /* 邊框與分隔線 */
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-  --border-active: rgba(96, 165, 250, 0.65);
+  --border-subtle: rgba(203, 173, 255, 0.18);
+  --border-strong: rgba(203, 173, 255, 0.34);
+  --border-active: #ee86cc;
+  --neon-pink: #ff82ce;
+  --neon-cyan: #8aeeff;
 
   /* 字體顏色階層 */
   --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
+  --text-secondary: #e3d9ed;
+  --text-muted: #bcaecc;
+  --text-dim: #aa9abb;
 
   /* 三大場所專屬色票 (嚴格對齊規格) */
   --color-supper: #ff9f43;
@@ -138,8 +140,8 @@ button {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(13, 20, 38, 0.97) 0%, rgba(11, 16, 32, 0.96) 100%);
-  border-right: 1px solid var(--border-subtle);
+  background: radial-gradient(ellipse at 0 0, #311339, transparent 52%), var(--bg-panel);
+  border-right: 1px solid #a8649780;
   z-index: 500;
   box-shadow: 8px 0 32px rgba(2, 6, 23, 0.45);
 }
@@ -161,7 +163,7 @@ button {
 
 /* 深夜暗色／街道明亮底圖濾鏡：僅套用於 .leaflet-tile-pane，絕不影響上方標記、路徑與彈出框 */
 body:not([data-basemap="light"]) .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(195deg) brightness(0.84) contrast(0.95) saturate(0.72);
+  filter: invert(1) hue-rotate(224deg) brightness(0.77) contrast(0.93) saturate(0.66);
   transition: filter 0.25s ease;
 }
 
@@ -189,7 +191,9 @@ body[data-basemap="light"] .map-canvas {
   justify-content: space-between;
   gap: 10px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, #ee75bf, #9a70dc 65%, #83d9ee) 1;
+  background: radial-gradient(ellipse at 10% 0, #a92e7566, transparent 72%), #1b0e2a;
 }
 
 .brand-kicker {
@@ -197,19 +201,44 @@ body[data-basemap="light"] .map-canvas {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--color-origin-light);
+  color: var(--neon-cyan);
   margin-bottom: 2px;
+}
+
+.brand-title-group {
+  min-width: 0;
+}
+
+.brand-controls {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+}
+
+.language-select {
+  max-width: 100%;
+  padding: 4px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.language-select option {
+  background: var(--bg-panel-solid);
+  color: var(--text-primary);
 }
 
 .brand-title {
   margin: 0;
-  font-size: 18px;
+  font-size: clamp(18px, 1.6vw, 23px);
   font-weight: 700;
   letter-spacing: -0.01em;
-  background: linear-gradient(120deg, #ffffff 10%, #cbd5e1 65%, #ff9f43 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fff3fc;
+  text-shadow: 0 0 16px #ff62c798;
 }
 
 .live-clock-pill {
@@ -218,8 +247,8 @@ body[data-basemap="light"] .map-canvas {
   gap: 6px;
   padding: 5px 10px;
   border-radius: var(--radius-pill);
-  background: rgba(30, 41, 59, 0.78);
-  border: 1px solid var(--border-subtle);
+  background: #1d1432;
+  border: 1px solid #8aeeff55;
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -243,8 +272,8 @@ body[data-basemap="light"] .map-canvas {
   margin: 12px 16px 8px;
   padding: 11px 12px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, rgba(24, 36, 64, 0.72), rgba(15, 23, 42, 0.85));
-  border: 1px solid rgba(96, 165, 250, 0.24);
+  background: linear-gradient(145deg, #2b1b43, #191329);
+  border: 1px solid var(--border-strong);
 }
 
 .origin-current-row {
@@ -793,8 +822,8 @@ body[data-basemap="light"] .map-canvas {
 
 .venue-card.is-selected {
   background: var(--bg-card-active);
-  border-color: var(--color-origin-light);
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.45), 0 10px 26px rgba(2, 6, 23, 0.55);
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 1px rgba(238, 134, 204, 0.42), 0 10px 26px rgba(12, 8, 23, 0.6);
 }
 
 .venue-card-top {
@@ -1106,8 +1135,9 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .map-ctrl-btn:hover {
-  background: rgba(30, 41, 59, 0.95);
-  border-color: var(--color-origin-light);
+  background: var(--bg-card-hover);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 14px #8aeeff33;
 }
 
 #btnYouBike[aria-pressed="true"] {
@@ -1138,26 +1168,44 @@ body[data-basemap="light"] .map-canvas {
 .youbike-marker {
   display: grid;
   place-items: center;
-  border: 1.5px solid #fff0c2;
-  border-radius: 50%;
-  background: #fbc65a;
-  color: #152033;
-  font-size: 13px;
-  line-height: 1;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+  border: 1px solid #fff0c2;
+  border-radius: 5px;
+  background: #21192b;
+  color: #ffdc84;
+  box-shadow: 0 1px 4px #0009;
+}
+
+.map-icon-library {
+  position: absolute;
+}
+
+.map-symbol {
+  width: 1.2em;
+  height: 1.2em;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.youbike-marker .map-symbol {
+  width: 16px;
+  height: 16px;
 }
 
 /* YouBike Popup 深色玻璃風格（確保深色／亮色底圖下文字皆高對比清晰） */
 .leaflet-popup-content-wrapper {
-  background: rgba(13, 20, 38, 0.96) !important;
+  background: rgba(21, 13, 36, 0.96) !important;
   color: var(--text-primary) !important;
-  border: 1px solid rgba(251, 198, 90, 0.38);
+  border: 1px solid rgba(251, 198, 90, 0.42);
   border-radius: 12px !important;
   box-shadow: var(--shadow-float) !important;
 }
 
 .leaflet-popup-tip {
-  background: rgba(13, 20, 38, 0.96) !important;
+  background: rgba(21, 13, 36, 0.96) !important;
 }
 
 .leaflet-popup-content {
@@ -1196,6 +1244,8 @@ body[data-basemap="light"] .map-canvas {
   left: 16px;
   z-index: 550;
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: calc(100% - 32px);
   align-items: center;
   gap: 12px;
   padding: 7px 13px;
@@ -1215,6 +1265,10 @@ body[data-basemap="light"] .map-canvas {
   gap: 5px;
 }
 
+.legend-item[hidden] {
+  display: none;
+}
+
 .legend-dot {
   width: 9px;
   height: 9px;
@@ -1226,21 +1280,21 @@ body[data-basemap="light"] .map-canvas {
   background: var(--color-origin);
   box-shadow: 0 0 6px var(--color-origin);
 }
-.dot-supper {
-  background: var(--color-supper);
-  box-shadow: 0 0 6px var(--color-supper);
+.legend-supper .map-symbol {
+  color: #ffc17b;
 }
-.dot-bar {
-  background: var(--color-bar);
-  box-shadow: 0 0 6px var(--color-bar);
+.legend-bar .map-symbol {
+  color: var(--neon-pink);
 }
-.dot-ktv {
-  background: var(--color-ktv);
-  box-shadow: 0 0 6px var(--color-ktv);
+.legend-ktv .map-symbol {
+  color: var(--neon-cyan);
+}
+.legend-bike .map-symbol {
+  color: #ffdc84;
 }
 
 /* ==========================================================================
-   Leaflet 自訂發光圓形地標與使用者藍點脈衝標記
+   Leaflet 自訂暗色圓角方塊地標與使用者藍點脈衝標記
    ========================================================================== */
 
 .daan-marker-wrapper {
@@ -1252,27 +1306,27 @@ body[data-basemap="light"] .map-canvas {
   position: relative;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   font-size: 17px;
-  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: #191121;
+  color: var(--pin-accent);
+  border: 1px solid var(--pin-accent);
+  box-shadow: 0 2px 5px #000a;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
 }
 
 .daan-pin--supper {
-  background: radial-gradient(circle at 30% 30%, #ffb66b, #ff9f43 68%, #d97706);
-  box-shadow: 0 4px 14px var(--color-supper-glow), 0 0 0 3px rgba(255, 159, 67, 0.22);
+  --pin-accent: #ffc17b;
 }
 
 .daan-pin--bar {
-  background: radial-gradient(circle at 30% 30%, #f472b6, #e84393 68%, #be185d);
-  box-shadow: 0 4px 14px var(--color-bar-glow), 0 0 0 3px rgba(232, 67, 147, 0.22);
+  --pin-accent: var(--neon-pink);
 }
 
 .daan-pin--ktv {
-  background: radial-gradient(circle at 30% 30%, #67e8f9, #00d2d3 68%, #0891b2);
-  box-shadow: 0 4px 14px var(--color-ktv-glow), 0 0 0 3px rgba(0, 210, 211, 0.22);
+  --pin-accent: var(--neon-cyan);
 }
 
 .daan-pin.is-closed-at-hour {
@@ -1289,16 +1343,7 @@ body[data-basemap="light"] .map-canvas {
   border-width: 2.5px;
   border-color: #ffffff;
   z-index: 900;
-}
-
-.daan-pin--supper.is-selected {
-  box-shadow: 0 0 0 6px rgba(255, 159, 67, 0.36), 0 8px 24px rgba(255, 159, 67, 0.72);
-}
-.daan-pin--bar.is-selected {
-  box-shadow: 0 0 0 6px rgba(232, 67, 147, 0.36), 0 8px 24px rgba(232, 67, 147, 0.72);
-}
-.daan-pin--ktv.is-selected {
-  box-shadow: 0 0 0 6px rgba(0, 210, 211, 0.36), 0 8px 24px rgba(0, 210, 211, 0.72);
+  box-shadow: 0 0 0 2px var(--pin-accent), 0 4px 12px #000a;
 }
 
 .daan-pin-label {
@@ -1482,10 +1527,10 @@ body[data-basemap="light"] .map-canvas {
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-xl);
-  background: rgba(13, 20, 38, 0.94);
+  background: linear-gradient(150deg, #241432fa, #130f22fa 68%);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(148, 163, 184, 0.24);
+  border: 1px solid #da7bb68c;
   box-shadow: var(--shadow-float);
   overflow: hidden;
   animation: sheetSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1705,7 +1750,7 @@ body[data-basemap="light"] .map-canvas {
   text-align: left;
   padding: 9px 10px;
   border-radius: var(--radius-md);
-  background: rgba(23, 33, 56, 0.78);
+  background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   font: inherit;
   cursor: pointer;
@@ -1714,8 +1759,8 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .transit-mode-card:hover {
-  background: rgba(33, 48, 82, 0.94);
-  border-color: var(--color-origin-light);
+  background: var(--bg-card-hover);
+  border-color: var(--neon-cyan);
   transform: translateY(-1px);
 }
 
@@ -1725,9 +1770,9 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .transit-mode-card.is-active-mode {
-  background: rgba(37, 58, 102, 0.92);
-  border-color: var(--color-origin-light);
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35);
+  background: var(--bg-card-active);
+  border-color: var(--neon-pink);
+  box-shadow: 0 0 12px #ff82ce26;
 }
 
 .transit-mode-card.is-after-midnight {
@@ -1818,10 +1863,10 @@ body[data-basemap="light"] .map-canvas {
 }
 
 .btn-gmaps-primary {
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
-  color: #ffffff;
-  border: 1px solid rgba(147, 197, 253, 0.4);
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.38);
+  background: linear-gradient(115deg, #ff8ad4, #d6b3ff 60%, #8ce6ff);
+  color: #240f30;
+  border: 1px solid #ffe4fa;
+  box-shadow: 0 4px 18px #e972cb48;
 }
 
 .btn-gmaps-primary:hover {
@@ -2087,17 +2132,23 @@ body[data-basemap="light"] .map-canvas {
   border-radius: 22px;
   background: radial-gradient(
       circle at 50% -20%,
-      rgba(59, 130, 246, 0.26),
-      rgba(13, 20, 38, 0.96) 52%
+      rgba(238, 117, 191, 0.28),
+      rgba(22, 13, 38, 0.96) 52%
     ),
-    rgba(11, 16, 32, 0.96);
+    rgba(16, 10, 31, 0.96);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(96, 165, 250, 0.36);
-  box-shadow: 0 24px 64px rgba(2, 6, 23, 0.78), 0 0 0 1px rgba(148, 163, 184, 0.14);
+  border: 1px solid #da7bb68c;
+  box-shadow: 0 24px 64px rgba(8, 4, 18, 0.8), 0 0 0 1px var(--border-subtle);
   text-align: center;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+}
+
+.geo-consent-lang-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
 }
 
 .geo-consent-icon-wrap {
@@ -2279,7 +2330,7 @@ body[data-basemap="light"] .map-canvas {
   margin-top: 8px;
   padding: 7px 9px;
   border-radius: 9px;
-  background: rgba(9, 14, 28, 0.72);
+  background: rgba(16, 10, 31, 0.78);
   border: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -2347,7 +2398,7 @@ body[data-basemap="light"] .map-canvas {
   height: 100dvh;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 35%, rgba(37, 99, 235, 0.18), #0b1020 65%);
+  background: radial-gradient(circle at 50% 35%, rgba(238, 117, 191, 0.2), #0c0817 65%);
   color: var(--text-secondary);
   text-align: center;
   padding: 24px;
@@ -2356,7 +2407,7 @@ body[data-basemap="light"] .map-canvas {
 .map-boot-card {
   padding: 24px 28px;
   border-radius: var(--radius-xl);
-  background: rgba(13, 20, 38, 0.9);
+  background: rgba(23, 16, 37, 0.94);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
 }
