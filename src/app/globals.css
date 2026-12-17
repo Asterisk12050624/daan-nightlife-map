@@ -1572,6 +1572,8 @@ body[data-basemap="light"] .map-canvas {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .transit-sub-note {
@@ -1612,11 +1614,20 @@ body[data-basemap="light"] .map-canvas {
   margin: 4px 0 0;
 }
 
-/* 底部 Google Maps 導航按鈕組 */
+/* 底部 Google Maps 導航按鈕組（固定黏附於詳情卡底部，防小螢幕或長文案裁切） */
 .detail-cta-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
   display: grid;
   grid-template-columns: 1.45fr 1fr;
   gap: 8px;
+  margin: 12px -18px -18px;
+  padding: 12px 18px 16px;
+  background: linear-gradient(180deg, rgba(20, 13, 34, 0.84), rgba(19, 15, 34, 0.98) 28%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .btn-gmaps-primary,
@@ -2172,6 +2183,58 @@ body[data-basemap="light"] .map-canvas {
   cursor: wait;
 }
 
+.backend-sync-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.btn-enable-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3.5px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(138, 238, 255, 0.52);
+  background: rgba(138, 238, 255, 0.14);
+  color: #d7fbff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-enable-sync:hover:not(:disabled) {
+  background: rgba(138, 238, 255, 0.28);
+  border-color: var(--neon-cyan);
+  color: #ffffff;
+}
+
+.btn-enable-sync:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.btn-dismiss-sync {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-dismiss-sync:hover {
+  background: rgba(203, 173, 255, 0.18);
+  color: #ffffff;
+}
+
 .map-boot-shell {
   width: 100vw;
   height: 100vh;
@@ -2376,6 +2439,116 @@ body[data-basemap="light"] .map-canvas {
   justify-content: center;
   gap: 8px;
   margin-top: 6px;
+}
+
+.roulette-dialog.is-two-stops-open {
+  padding: 16px 18px;
+}
+
+.roulette-dialog.is-two-stops-open h2 {
+  margin: 0 28px 8px;
+  font-size: 17px;
+}
+
+.roulette-dialog.is-two-stops-open .roulette-stage {
+  width: min(168px, 48vw);
+  margin: 8px auto;
+}
+
+.roulette-stage.is-compact-hidden {
+  display: none;
+}
+
+.two-stops-panel {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: rgba(28, 20, 44, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.two-stops-panel summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--neon-cyan);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.two-stops-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+.two-stops-panel summary::after {
+  content: "▾";
+  font-size: 11px;
+  transition: transform 0.16s ease;
+}
+
+.two-stops-panel[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.two-stops-panel .roulette-choices {
+  padding: 6px 0 2px;
+}
+
+.two-stops-panel .map-ctrl-btn[aria-pressed="true"] {
+  border-color: var(--neon-cyan);
+  background: rgba(138, 238, 255, 0.16);
+  color: #ffffff;
+}
+
+.two-stops-result {
+  margin: 8px 0 2px !important;
+  padding: 9px 11px !important;
+  text-align: left;
+}
+
+.two-stop-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 !important;
+}
+
+.two-stop-time {
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--neon-cyan);
+}
+
+.two-stop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 1px;
+  border: 0;
+  border-bottom: 1px dashed rgba(255, 130, 206, 0.55);
+  background: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.two-stop-link:hover {
+  color: var(--neon-pink);
+  border-bottom-color: var(--neon-pink);
+  border-bottom-style: solid;
+}
+
+.two-stops-footnote {
+  font-size: 11px !important;
+  color: var(--text-muted) !important;
 }
 
 #rouletteShow[hidden] {

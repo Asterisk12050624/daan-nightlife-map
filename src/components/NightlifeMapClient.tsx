@@ -137,7 +137,7 @@ export default function NightlifeMapClient() {
      ======================================================================== */
 
   const [locale, setLocale] = useState<Locale>(() => readSavedLocale());
-  const [clockText, setClockText] = useState<string>(() => `台北 ${getCurrentTaipeiClock().text}`);
+  const [clockTime, setClockTime] = useState<string>(() => getCurrentTaipeiClock().text);
   const [origin, setOriginState] = useState<ActiveOrigin>(createDefaultOrigin);
   const [lastUserLocation, setLastUserLocation] = useState<StoredUserLocation | null>(null);
   const [locatingPhase, setLocatingPhase] = useState<'gps' | 'ip' | null>(null);
@@ -148,6 +148,8 @@ export default function NightlifeMapClient() {
   const [backendOffline, setBackendOffline] = useState<boolean>(false);
   const [backendSyncing, setBackendSyncing] = useState<boolean>(false);
   const [backendExpiredNotice, setBackendExpiredNotice] = useState<boolean>(false);
+  const [localGpsSyncDismissed, setLocalGpsSyncDismissed] = useState<boolean>(false);
+  const [enablingBackendSync, setEnablingBackendSync] = useState<boolean>(false);
   const [lastBackendSyncAt, setLastBackendSyncAt] = useState<string | null>(null);
   const [revokingConsent, setRevokingConsent] = useState<boolean>(false);
   const [consentDialogOpen, setConsentDialogOpen] = useState<boolean>(false);
@@ -158,11 +160,13 @@ export default function NightlifeMapClient() {
   const [selectedHour, setSelectedHour] = useState<number>(() => defaultNightHour());
   const [sortBy, setSortBy] = useState<SortMode>('distance');
 
-  // 選中場所、路線、YouBike 圖層與視角控制
+  // 選中場所、路線（一般 3 模式 OSRM 與捷運出站步行 FOSSGIS 完全隔離）、YouBike 圖層與視角控制
   const [selectedVenueId, setSelectedVenueId] = useState<string | null>(null);
   const [activeTravelMode, setActiveTravelMode] = useState<TravelMode>('driving');
-  const [activeRouteSource, setActiveRouteSource] = useState<RouteDataSource>('local');
-  const [activeRoutingOverride, setActiveRoutingOverride] = useState<RoutingOverride | null>(null);
+  const [directRouteSource, setDirectRouteSource] = useState<RouteDataSource>('local');
+  const [directRouteOverride, setDirectRouteOverride] = useState<RoutingOverride | null>(null);
+  const [metroWalkSource, setMetroWalkSource] = useState<RouteDataSource>('local');
+  const [metroWalkOverride, setMetroWalkOverride] = useState<RoutingOverride | null>(null);
   const [basemapMode, setBasemapMode] = useState<BasemapMode>('dark');
   const [mobileView, setMobileView] = useState<MobileViewMode>('split');
   const [youBikeVisible, setYouBikeVisible] = useState<boolean>(false);
@@ -239,6 +243,10 @@ export default function NightlifeMapClient() {
   const osrmCacheRef = useRef<Map<string, OsrmRouteResult>>(new Map());
   const routeReqSeqRef = useRef<number>(0);
   const activeRouteLatLngsRef = useRef<Array<[number, number]> | null>(null);
+  const directRouteOverrideRef = useRef<RoutingOverride | null>(null);
+  directRouteOverrideRef.current = directRouteOverride;
+  const metroWalkOverrideRef = useRef<RoutingOverride | null>(null);
+  metroWalkOverrideRef.current = metroWalkOverride;
 
   // 後端同步節流與 429 退避控制
   const lastSyncSentMsRef = useRef<number>(0);
@@ -786,6 +794,36 @@ export default function NightlifeMapClient() {
     showToast(`🚇 已先以「${originRef.current.name}」為起點，隨時可點擊地圖上的「我的位置」啟用定位`);
   }, [showToast]);
 
+  const handleEnableBackendSync = useCallback(async () => {
+    setEnablingBackendSync(true);
+    const consentRes = await grantLocationConsent({ scope: 'realtime_map' });
+    setEnablingBackendSync(false);
+
+    if (consentRes.ok && consentRes.status === 'granted') {
+      backendConsentRef.current = 'granted';
+      setBackendConsentStatus('granted');
+      setBackendExpiredNotice(false);
+      setLocalGpsSyncDismissed(false);
+      setBackendOffline(false);
+
+      const cur = originRef.current;
+      const backendSource: LocationSource =
+        cur.source === 'gps' ? 'gps' : cur.source === 'ip' ? 'ip' : 'manual';
+      queueBackendLocationSync({
+        lat: cur.lat,
+        lng: cur.lng,
+        accuracy: cur.accuracy,
+        source: backendSource,
+        capturedAt: new Date().toISOString(),
+        label: cur.name,
+      });
+      showToast(`🟢 ${t(localeRef.current, 'backendGranted')}`);
+    } else {
+      setBackendOffline(true);
+      showToast(`🟡 ${t(localeRef.current, 'backendOffline')}`);
+    }
+  }, [queueBackendLocationSync, showToast]);
+
   const handleRevokeLocationConsent = useCallback(async () => {
     setRevokingConsent(true);
     stopGeoWatch();
@@ -901,7 +939,7 @@ export default function NightlifeMapClient() {
       selectedVenue,
       selectedHour,
       activeTravelMode,
-      isStationWalk ? null : activeRoutingOverride,
+      directRouteOverride,
       locale
     );
     if (selectedMetroTrip) {
@@ -909,17 +947,28 @@ export default function NightlifeMapClient() {
         selectedMetroTrip.end,
         selectedVenue,
         selectedHour,
-        isStationWalk ? activeRoutingOverride : null,
+        metroWalkOverride,
         selectedMetroTrip,
         locale
       );
+    } else if (travel.roadKm < 2.2) {
+      const walkMin = travel.modes.walking.minutes ?? 1;
+      travel.modes.transit = {
+        ...travel.modes.transit,
+        icon: '🚶',
+        minutes: walkMin,
+        shortLabel: `🚶 ${t(locale, 'minutes', { n: walkMin })}`,
+        etaText: t(locale, 'aboutMinutes', { n: walkMin }),
+        note: t(locale, 'walkFasterNote', { n: walkMin }),
+        gmapsUrl: travel.modes.walking.gmapsUrl,
+      };
     }
     return travel;
   }, [
-    activeRoutingOverride,
     activeTravelMode,
-    isStationWalk,
+    directRouteOverride,
     locale,
+    metroWalkOverride,
     origin,
     selectedHour,
     selectedMetroTrip,
@@ -1007,12 +1056,15 @@ export default function NightlifeMapClient() {
         lineJoin: 'round',
       }).addTo(routeGroup);
 
-      // 主路線／出站步行內層筆畫（估算路徑、捷運出站步行或純步行以虛線區分）
+      // 主路線／出站步行內層筆畫（估算路徑、捷運出站步行、純步行或步行更快大眾運輸皆以虛線區分）
       L.polyline(latlngs, {
         color: routeColor,
         weight: 4.5,
         opacity: 0.95,
-        dashArray: isEstimated || Boolean(trip) || mode === 'walking' ? '6 9' : undefined,
+        dashArray:
+          isEstimated || Boolean(trip) || mode === 'walking' || mode === 'transit'
+            ? '6 9'
+            : undefined,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(routeGroup);
@@ -1026,7 +1078,7 @@ export default function NightlifeMapClient() {
         interactive: false,
       }).addTo(routeGroup);
 
-      // 捷運下車站常駐圓點與站名標籤
+      // 捷運下車站常駐圓點與站名標籤（加 offset 避免短距離出站膠囊重疊）
       if (station) {
         L.circleMarker([station.lat, station.lng], {
           radius: 7,
@@ -1037,16 +1089,17 @@ export default function NightlifeMapClient() {
           .bindTooltip(escapeHtml(stationName(currentLocale, station.name)), {
             permanent: true,
             direction: 'top',
+            offset: [0, -10],
             className: 'daan-tooltip',
           })
           .addTo(routeGroup);
       }
 
-      // 短距離防重疊演算法：當步行／主線段起訖距離 < 900m 時，將路線時間膠囊靠向起點外側並依相對方位動態偏移，絕不壓到選中店名膠囊
+      // 短距離防重疊演算法：當步行／主線段起訖距離 < 900m 時，依是否為捷運出站步行與相對方位動態偏移，避開站名標籤與選中店名膠囊
       const segStart = station ?? originRef.current;
       const segStraightKm = haversineKm(segStart.lat, segStart.lng, venue.lat, venue.lng);
       const isShortDistance = segStraightKm < 0.9 || modeObj.distanceKm < 0.95;
-      const anchorRatio = isShortDistance ? 0.28 : 0.5;
+      const anchorRatio = isShortDistance ? (trip ? 0.54 : 0.28) : 0.5;
       const anchorIdx = Math.min(
         latlngs.length - 1,
         Math.max(0, Math.floor(latlngs.length * anchorRatio))
@@ -1062,7 +1115,9 @@ export default function NightlifeMapClient() {
       if (isShortDistance) {
         const dLat = segStart.lat - venue.lat;
         const dLng = segStart.lng - venue.lng;
-        if (dLat >= -0.0005) {
+        if (trip) {
+          anchorY = dLat >= 0 ? -18 : 38;
+        } else if (dLat >= -0.0005) {
           anchorY = 44;
         } else {
           anchorY = -20;
@@ -1177,7 +1232,7 @@ export default function NightlifeMapClient() {
   // 同步台北時鐘與 body 屬性（basemapMode / mobileView）
   useEffect(() => {
     const id = window.setInterval(() => {
-      setClockText(`台北 ${getCurrentTaipeiClock().text}`);
+      setClockTime(getCurrentTaipeiClock().text);
     }, 30000);
     return () => window.clearInterval(id);
   }, []);
@@ -1515,13 +1570,21 @@ export default function NightlifeMapClient() {
     }
   }, [handleSelectVenue, locale, processedVenues, selectedVenueId]);
 
-  // 選中場所、起點或交通方式變更時繪製路線（支援台北捷運三段式路線＋FOSSGIS 步行與 OSRM 街道路徑）
+  // 僅於切換店家或起點座標變更時清空兩套獨立路由快取狀態（切換交通模式時絕不互蓋）
+  useEffect(() => {
+    setDirectRouteSource('local');
+    setDirectRouteOverride(null);
+    directRouteOverrideRef.current = null;
+    setMetroWalkSource('local');
+    setMetroWalkOverride(null);
+    metroWalkOverrideRef.current = null;
+  }, [origin.lat, origin.lng, selectedVenueId]);
+
+  // 選中場所、起點或交通方式變更時繪製路線（隔離一般 3 模式 OSRM 與捷運出站步行 FOSSGIS）
   useEffect(() => {
     const routeGroup = routeLayerRef.current;
     if (!selectedVenue) {
       routeGroup?.clearLayers();
-      setActiveRouteSource('local');
-      setActiveRoutingOverride(null);
       activeRouteLatLngsRef.current = null;
       lastCameraRouteKeyRef.current = '';
       return;
@@ -1539,7 +1602,7 @@ export default function NightlifeMapClient() {
       selectedVenue,
       selectedHour,
       activeTravelMode,
-      null,
+      directRouteOverrideRef.current,
       locale
     );
     if (station) {
@@ -1547,14 +1610,23 @@ export default function NightlifeMapClient() {
         station,
         selectedVenue,
         selectedHour,
-        null,
+        metroWalkOverrideRef.current,
         trip,
         locale
       );
+    } else if (activeTravelMode === 'transit' && localTravel.roadKm < 2.2) {
+      const walkMin = localTravel.modes.walking.minutes ?? 1;
+      localTravel.modes.transit = {
+        ...localTravel.modes.transit,
+        icon: '🚶',
+        minutes: walkMin,
+        shortLabel: `🚶 ${t(locale, 'minutes', { n: walkMin })}`,
+        etaText: t(locale, 'aboutMinutes', { n: walkMin }),
+        note: t(locale, 'walkFasterNote', { n: walkMin }),
+        gmapsUrl: localTravel.modes.walking.gmapsUrl,
+      };
     }
 
-    setActiveRouteSource('local');
-    setActiveRoutingOverride(null);
     activeRouteLatLngsRef.current = fallbackLatLngs;
     drawRouteOnMap(
       fallbackLatLngs,
@@ -1587,19 +1659,20 @@ export default function NightlifeMapClient() {
       const bounds = L.latLngBounds(boundPoints);
       const isDesktop = window.innerWidth > 960;
       mapRef.current.flyToBounds(bounds, {
-        paddingTopLeft: [48, 48],
-        paddingBottomRight: isDesktop ? [460, 60] : [48, 220],
+        paddingTopLeft: isDesktop ? [48, 86] : [36, 72],
+        paddingBottomRight: isDesktop ? [445, 64] : [36, 220],
         maxZoom: 16,
         duration: 0.65,
       });
     }
 
     let cancelled = false;
+    const osrmMode: TravelMode = activeTravelMode === 'transit' ? 'walking' : activeTravelMode;
     const routePromise = station
       ? fetchOsrmRoute(station, selectedVenue, 'walking', osrmCacheRef.current, {
           stationWalk: true,
         })
-      : fetchOsrmRoute(originSnap, selectedVenue, activeTravelMode, osrmCacheRef.current);
+      : fetchOsrmRoute(originSnap, selectedVenue, osrmMode, osrmCacheRef.current);
 
     void routePromise.then((osrmRes) => {
       if (cancelled || reqSeq !== routeReqSeqRef.current) return;
@@ -1609,12 +1682,21 @@ export default function NightlifeMapClient() {
         roadKm: osrmRes.roadKm,
         durationSeconds: osrmRes.durationSeconds,
       };
+      if (station) {
+        metroWalkOverrideRef.current = override;
+        setMetroWalkSource('osrm');
+        setMetroWalkOverride(override);
+      } else {
+        directRouteOverrideRef.current = override;
+        setDirectRouteSource('osrm');
+        setDirectRouteOverride(override);
+      }
       const updatedTravel = computeTravelEstimates(
         originSnap,
         selectedVenue,
         selectedHour,
         activeTravelMode,
-        station ? null : override,
+        directRouteOverrideRef.current,
         locale
       );
       if (station) {
@@ -1622,13 +1704,22 @@ export default function NightlifeMapClient() {
           station,
           selectedVenue,
           selectedHour,
-          override,
+          metroWalkOverrideRef.current,
           trip,
           locale
         );
+      } else if (activeTravelMode === 'transit' && updatedTravel.roadKm < 2.2) {
+        const walkMin = updatedTravel.modes.walking.minutes ?? 1;
+        updatedTravel.modes.transit = {
+          ...updatedTravel.modes.transit,
+          icon: '🚶',
+          minutes: walkMin,
+          shortLabel: `🚶 ${t(locale, 'minutes', { n: walkMin })}`,
+          etaText: t(locale, 'aboutMinutes', { n: walkMin }),
+          note: t(locale, 'walkFasterNote', { n: walkMin }),
+          gmapsUrl: updatedTravel.modes.walking.gmapsUrl,
+        };
       }
-      setActiveRouteSource('osrm');
-      setActiveRoutingOverride(override);
       activeRouteLatLngsRef.current = osrmRes.latlngs;
       drawRouteOnMap(
         osrmRes.latlngs,
@@ -1800,11 +1891,43 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
-  const twoStopsPlan = useMemo(() => twoStopsMood
-    ? planTwoStops(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday()) : null,
-    [origin, selectedHour, twoStopsMood]);
+  const twoStopsPlan = useMemo(
+    () =>
+      twoStopsMood
+        ? planTwoStops(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday())
+        : null,
+    [origin, selectedHour, twoStopsMood]
+  );
+
+  // 開啟轉盤尚未旋轉前即預載最多 6 間候選店名至扇形區塊（告別空白 3 色塊）
+  const previewRouletteEntries = useMemo(
+    () =>
+      timeAndSearchVenues
+        .filter((item) => item.venue.category === rouletteMood)
+        .slice(0, 6)
+        .map((item) => item.venue),
+    [rouletteMood, timeAndSearchVenues]
+  );
+
+  const displayedRouletteEntries =
+    rouletteEntries.length > 0 ? rouletteEntries : previewRouletteEntries;
+
+  const displayedRouletteSlices = useMemo(() => {
+    if (rouletteSlices) return rouletteSlices;
+    if (!displayedRouletteEntries.length) return null;
+    const slice = 360 / displayedRouletteEntries.length;
+    return displayedRouletteEntries
+      .map(
+        (_, index) =>
+          `${ROULETTE_COLORS[index % ROULETTE_COLORS.length]} ${index * slice}deg ${
+            (index + 1) * slice
+          }deg`
+      )
+      .join(', ');
+  }, [displayedRouletteEntries, rouletteSlices]);
 
   const handleSpinRoulette = useCallback(() => {
+    setTwoStopsOpen(false);
     resetRoulette();
     const pool = timeAndSearchVenues
       .filter((item) => item.venue.category === rouletteMood)
@@ -1878,21 +2001,27 @@ export default function NightlifeMapClient() {
     }, 1250);
   }, [resetRoulette, rouletteMood, timeAndSearchVenues]);
 
+  const handleJumpToVenue = useCallback(
+    (venue: Venue) => {
+      setRouletteOpen(false);
+      resetRoulette();
+      setCategory(venue.category);
+      setSelectedVenueId(venue.id);
+      if (window.innerWidth <= 960) {
+        setMobileView((curr) => (curr === 'list' ? 'map' : curr));
+      }
+      window.requestAnimationFrame(() => {
+        const cardEl = document.querySelector<HTMLElement>(`[data-venue-id="${venue.id}"]`);
+        cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    },
+    [resetRoulette]
+  );
+
   const handleShowRouletteWinner = useCallback(() => {
-    const venue = roulettePicked;
-    if (!venue) return;
-    setRouletteOpen(false);
-    resetRoulette();
-    setCategory(venue.category);
-    setSelectedVenueId(venue.id);
-    if (window.innerWidth <= 960) {
-      setMobileView((curr) => (curr === 'list' ? 'map' : curr));
-    }
-    window.requestAnimationFrame(() => {
-      const cardEl = document.querySelector<HTMLElement>(`[data-venue-id="${venue.id}"]`);
-      cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-  }, [resetRoulette, roulettePicked]);
+    if (!roulettePicked) return;
+    handleJumpToVenue(roulettePicked);
+  }, [handleJumpToVenue, roulettePicked]);
 
   /**
    * 依當前語系渲染 YouBike 2.0 標記（SVG 單車圖示＋多語可借／可還彈出視窗）
@@ -2064,10 +2193,11 @@ export default function NightlifeMapClient() {
   ]);
 
   const activeModeObj = selectedVenueTravel ? selectedVenueTravel.modes[activeTravelMode] : null;
+  const displayedRouteSource = isStationWalk ? metroWalkSource : directRouteSource;
   const sourceBadgeMeta =
-    activeRouteSource === 'google'
+    displayedRouteSource === 'google'
       ? { cls: 'route-source-badge--google', label: '⚡ Google Live' }
-      : activeRouteSource === 'osrm'
+      : displayedRouteSource === 'osrm'
       ? { cls: 'route-source-badge--osrm', label: `OSRM · ${t(locale, 'road')}` }
       : { cls: 'route-source-badge--local', label: t(locale, 'estimate') };
 
@@ -2083,7 +2213,13 @@ export default function NightlifeMapClient() {
     locale === 'zh-Hant'
       ? `暫不使用（先用${origin.name.replace(/（.*?）|\(.*?\)/g, '').trim() || '捷運忠孝復興站'}）`
       : t(locale, 'consentNo');
-  const showBackendSyncPill = backendConsentStatus === 'granted' || backendExpiredNotice;
+  const showLocalGpsSyncPrompt =
+    (origin.source === 'gps' || origin.source === 'ip') &&
+    backendConsentStatus === 'unset' &&
+    !backendExpiredNotice &&
+    !localGpsSyncDismissed;
+  const showBackendSyncPill =
+    backendConsentStatus === 'granted' || backendExpiredNotice || showLocalGpsSyncPrompt;
 
   return (
     <>
@@ -2136,7 +2272,9 @@ export default function NightlifeMapClient() {
               </select>
               <div className="live-clock-pill" id="liveClockPill" title="Taipei Time (UTC+8)">
                 <span className="live-dot" aria-hidden="true" />
-                <span>{clockText}</span>
+                <span>
+                  {t(locale, 'cityTaipei')} {clockTime}
+                </span>
               </div>
             </div>
           </header>
@@ -2145,7 +2283,7 @@ export default function NightlifeMapClient() {
             {originStatus?.text ?? ''}
           </p>
 
-          {/* 極簡後端定位存取權單行膠囊：僅於已授權或過期提醒時顯示，未授權時不佔任何空間 */}
+          {/* 極簡後端定位存取權單行膠囊：已授權同步、過期提醒、或本機定位一鍵開啟同步時顯示 */}
           {showBackendSyncPill ? (
             <div
               className={`backend-sync-panel ${
@@ -2156,21 +2294,50 @@ export default function NightlifeMapClient() {
               id="backendSyncPanel"
               aria-live="polite"
             >
-              <span className={`backend-sync-badge ${backendBadgeInfo.cls}`}>
-                {backendBadgeInfo.text}
-              </span>
-              {backendConsentStatus === 'granted' ? (
-                <button
-                  type="button"
-                  className="btn-revoke-consent"
-                  id="btnRevokeConsent"
-                  disabled={revokingConsent}
-                  onClick={() => void handleRevokeLocationConsent()}
-                  title={t(locale, 'revokeConsent')}
-                >
-                  {revokingConsent ? t(locale, 'revoking') : `🔒 ${t(locale, 'revokeConsent')}`}
-                </button>
-              ) : null}
+              {showLocalGpsSyncPrompt ? (
+                <>
+                  <span className="backend-sync-badge backend-sync-badge--syncing">
+                    📍 {t(locale, 'localGpsActive')}
+                  </span>
+                  <div className="backend-sync-actions">
+                    <button
+                      type="button"
+                      className="btn-enable-sync"
+                      id="btnEnableBackendSync"
+                      disabled={enablingBackendSync}
+                      onClick={() => void handleEnableBackendSync()}
+                    >
+                      {t(locale, 'enableBackendSync')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-dismiss-sync"
+                      aria-label={t(locale, 'dismissNotice')}
+                      onClick={() => setLocalGpsSyncDismissed(true)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className={`backend-sync-badge ${backendBadgeInfo.cls}`}>
+                    {backendBadgeInfo.text}
+                  </span>
+                  {backendConsentStatus === 'granted' ? (
+                    <button
+                      type="button"
+                      className="btn-revoke-consent"
+                      id="btnRevokeConsent"
+                      disabled={revokingConsent}
+                      onClick={() => void handleRevokeLocationConsent()}
+                      title={t(locale, 'revokeConsent')}
+                    >
+                      {revokingConsent ? t(locale, 'revoking') : `🔒 ${t(locale, 'revokeConsent')}`}
+                    </button>
+                  ) : null}
+                </>
+              )}
             </div>
           ) : null}
 
@@ -2698,7 +2865,7 @@ export default function NightlifeMapClient() {
                       </li>
                     </ol>
                     <p className="transit-sub-note">{t(locale, 'routeNote')}</p>
-                    {activeRouteSource === 'osrm' ? (
+                    {metroWalkSource === 'osrm' ? (
                       <p className="transit-sub-note">
                         Routing by{' '}
                         <a
@@ -2843,7 +3010,7 @@ export default function NightlifeMapClient() {
       {/* 今晚去哪？深夜推薦轉盤（原生語意化 <dialog>） */}
       <dialog
         ref={rouletteDialogRef}
-        className="roulette-dialog"
+        className={`roulette-dialog ${twoStopsOpen ? 'is-two-stops-open' : ''}`}
         id="rouletteDialog"
         aria-labelledby="rouletteTitle"
         onClick={(e) => {
@@ -2865,32 +3032,70 @@ export default function NightlifeMapClient() {
           ✕
         </button>
         <h2 id="rouletteTitle">{t(locale, 'wheelTitle')}</h2>
-          <details className="roulette-poll" open={twoStopsOpen}
-            onToggle={(event) => setTwoStopsOpen(event.currentTarget.open)}>
-            <summary>{t(locale, 'twoStops')}</summary>
-            <div className="roulette-choices">
-              {(['eatSing', 'drinkEat'] as const).map((mood) => (
-                <button key={mood} type="button" className="map-ctrl-btn"
-                  aria-pressed={twoStopsMood === mood} onClick={() => setTwoStopsMood(mood)}>
-                  {t(locale, mood)}
-                </button>
-              ))}
+        <details
+          className="two-stops-panel"
+          open={twoStopsOpen}
+          onToggle={(event) => setTwoStopsOpen(event.currentTarget.open)}
+        >
+          <summary>{t(locale, 'twoStops')}</summary>
+          <div className="roulette-choices">
+            {(['eatSing', 'drinkEat'] as const).map((mood) => (
+              <button
+                key={mood}
+                type="button"
+                className="map-ctrl-btn"
+                aria-pressed={twoStopsMood === mood}
+                onClick={() => setTwoStopsMood(mood)}
+              >
+                {t(locale, mood)}
+              </button>
+            ))}
+          </div>
+          {twoStopsMood ? (
+            <div className="roulette-result two-stops-result" aria-live="polite">
+              {twoStopsPlan ? (
+                <>
+                  <p className="two-stop-row">
+                    <span className="two-stop-time">{formatPlanTime(twoStopsPlan.firstArrival)}</span>
+                    <button
+                      type="button"
+                      className="two-stop-link"
+                      onClick={() => handleJumpToVenue(twoStopsPlan.first)}
+                    >
+                      <span>{twoStopsPlan.first.name}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  </p>
+                  <p>
+                    {t(locale, 'twoStopsRoute', {
+                      walk: twoStopsPlan.between,
+                      stay: twoStopsPlan.stay,
+                    })}
+                  </p>
+                  <p className="two-stop-row">
+                    <span className="two-stop-time">
+                      {formatPlanTime(twoStopsPlan.secondArrival)}
+                    </span>
+                    <button
+                      type="button"
+                      className="two-stop-link"
+                      onClick={() => handleJumpToVenue(twoStopsPlan.second)}
+                    >
+                      <span>{twoStopsPlan.second.name}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                  </p>
+                  <p>
+                    {t(locale, 'twoStopsOpen')} · {venueText(locale, twoStopsPlan.second, 'hoursText')}
+                  </p>
+                  <p className="two-stops-footnote">{t(locale, 'twoStopsNote')}</p>
+                </>
+              ) : (
+                <p>{t(locale, 'twoStopsEmpty')}</p>
+              )}
             </div>
-            {twoStopsMood && (
-              <div className="roulette-result" aria-live="polite">
-                {twoStopsPlan ? (
-                  <>
-                    <p><strong>{formatPlanTime(twoStopsPlan.firstArrival)} · {twoStopsPlan.first.name}</strong></p>
-                    <p>{t(locale, 'twoStopsRoute', { walk: twoStopsPlan.between, stay: twoStopsPlan.stay })}</p>
-                    <p><strong>{formatPlanTime(twoStopsPlan.secondArrival)} · {twoStopsPlan.second.name}</strong></p>
-                    <p>{t(locale, 'twoStopsOpen')}</p>
-                    <p>{venueText(locale, twoStopsPlan.second, 'hoursText')}</p>
-                    <p>{t(locale, 'twoStopsNote')}</p>
-                  </>
-                ) : <p>{t(locale, 'twoStopsEmpty')}</p>}
-              </div>
-            )}
-          </details>
+          ) : null}
+        </details>
         <fieldset className="roulette-choices">
           <legend>{t(locale, 'wheelQuestion')}</legend>
           {ROULETTE_MOOD_OPTIONS.map((opt) => (
@@ -2909,19 +3114,22 @@ export default function NightlifeMapClient() {
             </label>
           ))}
         </fieldset>
-        <div className="roulette-stage" aria-hidden="true">
+        <div
+          className={`roulette-stage ${twoStopsOpen && twoStopsMood ? 'is-compact-hidden' : ''}`}
+          aria-hidden="true"
+        >
           <div
             id="rouletteDisk"
             className={`roulette-disk ${rouletteAnimated ? 'is-spinning' : ''}`}
             style={
               {
-                ...(rouletteSlices ? { '--wheel-slices': rouletteSlices } : {}),
+                ...(displayedRouletteSlices ? { '--wheel-slices': displayedRouletteSlices } : {}),
                 '--wheel-turn': `${rouletteTurnDeg}deg`,
               } as React.CSSProperties
             }
           >
-            {rouletteEntries.map((entry, index) => {
-              const slice = 360 / rouletteEntries.length;
+            {displayedRouletteEntries.map((entry, index) => {
+              const slice = 360 / displayedRouletteEntries.length;
               return (
                 <span
                   key={entry.id}
