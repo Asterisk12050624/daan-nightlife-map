@@ -236,3 +236,13 @@
 - 所有人從同一房間讀取票數與結果。只有開場者能結束投票。最高票直接獲選，多間同票時轉盤只從並列店家抽選。房間 24 小時後到期，投票資料包含隨機選票識別碼與選擇。
 - GitHub Pages 的入口會開啟 Next.js 投票介面。Vercel 需設定伺服器端環境變數 `UPSTASH_REDIS_REST_URL` 與 `UPSTASH_REDIS_REST_TOKEN`，讓不同執行實例共用房間。單一本機程序可使用記憶體測試。
 - 已以實際 API handler 模擬驗證同時投票、改票、主辦權限、最高票、平票、結束後鎖定與公開結果。
+
+
+---
+
+## 階段 14：移除多人匿名投票功能（保留單人版深夜推薦轉盤）（2026-12-17）
+
+- **決策背景**：使用者決定免除 Vercel 外部 Upstash Redis 環境變數設定負擔，移除「多人匿名投票選店」功能，保留單人版「今晚去哪？」深夜推薦轉盤與所有其他核心功能。
+- **Phase 11-1（API 負責人，`refactor(phase-11/api)`）**：刪除 `src/app/api/polls/route.ts` 並自 `.env.example` 清除 `UPSTASH_REDIS_REST_URL` 與 `UPSTASH_REDIS_REST_TOKEN`。
+- **Phase 11-2（執行者 B，`refactor(phase-11/ui)`）**：清理 `src/components/NightlifeMapClient.tsx`、`src/app/globals.css`、`src/lib/i18n.ts`、`index.html` 與 `i18n.js` 中全部群組投票相關介面、樣式、14 個多語 key 與壞連結入口，100% 完整保留單人推薦轉盤、50 間場所 6 語翻譯、霓虹介面、SVG 圖示、台北捷運、YouBike 代理與後端定位存取權。
+- **Phase 11-3（管理者，`docs(phase-11/log)`）**：清除 `.next` 舊快取後通過 `npm run build`（含完整型別與 Lint 檢查零錯誤），更新本紀錄並標記 **`v2.6-remove-polls`** 推送至 GitHub `main`，觸發 Vercel 自動更新 `https://daan-nightlife-map.vercel.app/`。
