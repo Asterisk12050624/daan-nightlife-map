@@ -208,3 +208,14 @@
 
 - 移除任意時段及指定時刻的模式切換。保留 21:00 至 04:00 的滑桿與整點按鈕，店家清單和推薦轉盤都依所選時刻篩選。
 - 啟動及重設時，深夜使用台北當下整點，白天預設 21:00。已驗證這兩個預設、跨午夜篩選及轉盤候選店家。
+
+
+---
+
+## 階段 12：沿用協作者霓虹介面、全站 6 語系、跨語言 SVG 圖示與深夜推薦轉盤至 Next.js（2026-12-17）
+
+- **整合背景**：協作者 `lunlunyou` 連續於靜態版提交台北夜生活霓虹深紫配色、6 語系全站與 50 間場所 750 筆翻譯、32 座台北捷運站名多語化、跨語言 SVG 地圖圖示及「今晚去哪？深夜推薦轉盤」；為讓 Vercel 線上版（Next.js App Router）完整同步，由管理者統籌分階段移植與驗證。
+- **Phase 9-1（執行者 B，`feat(phase-9/i18n)`）**：建置 `src/data/venue-translations.ts`（5 語 × 50 場所 ＝ 750 筆翻譯）與 `src/lib/i18n.ts`（含 Next.js 後端定位同步與撤回授權文案、32 座捷運站名與 5 條路線方向）。
+- **Phase 9-2（執行者 B，`feat(phase-9/nextjs)`）**：更新 `src/app/globals.css`、`src/lib/travel.ts` 與 `src/components/NightlifeMapClient.tsx`，全面套用霓虹夜生活介面、4 組跨語言 SVG 地圖符號、雙處 6 語系同步選單與切換語系不重打 `/api/youbike`／不重飛鏡頭優化，並修復 `travel.ts` 6 處嚴格型別窄化。
+- **Phase 9-3（執行者 B，`feat(phase-9/roulette)`）**：補齊 12 個 6 語系轉盤 key（72 句），於 Next.js 實作「今晚去哪？深夜推薦轉盤」（喝酒／吃東西／唱歌、沿用時間與關鍵字篩選、避免連抽重複、6 色轉盤動畫、`prefers-reduced-motion` 支援與一鍵飛至地圖）。
+- **Phase 9-4（管理者，`docs(phase-9/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（912ms 零警告），更新文件並推送至 GitHub `main`（Tag `v2.4.1-vercel-sync`），觸發 Vercel 自動更新 `https://daan-nightlife-map.vercel.app/`；協作者剛推送之兩項靜態版介面精簡（`21d7ac8`、`4f4bfde`）已完整保留於 `main`，待使用者確認是否同步套用至 Next.js。
