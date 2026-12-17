@@ -72,7 +72,23 @@ export function planTwoStops(venues: readonly Venue[], origin: Point, hour: numb
       return [{ first, second, initialWalk, between, firstArrival, secondArrival, stay }];
     });
   });
-  return options.sort((a, b) => a.secondArrival - b.secondArrival || b.second.rating - a.second.rating)[0] ?? null;
+  const preferred = options.filter((opt) => opt.between <= 15);
+  const candidates =
+    preferred.length > 0
+      ? preferred
+      : options.filter((opt) => opt.between <= 25).length > 0
+      ? options.filter((opt) => opt.between <= 25)
+      : options;
+
+  return (
+    candidates.sort(
+      (a, b) =>
+        a.initialWalk + a.between - (b.initialWalk + b.between) ||
+        a.between - b.between ||
+        b.second.rating - a.second.rating ||
+        b.first.rating - a.first.rating
+    )[0] ?? null
+  );
 }
 
 export function formatPlanTime(minutes: number) {

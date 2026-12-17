@@ -38,6 +38,40 @@ const MESSAGES: Record<string, LocalizedTuple> = {
     'တာအန်း ညပိုင်းမြေပုံ',
   ],
   language: ['語言', 'Language', '言語', '언어', 'Ngôn ngữ', 'ဘာသာစကား'],
+  cityTaipei: ['台北', 'Taipei', '台北', '타이베이', 'Đài Bắc', 'ထိုင်ပေ'],
+  bikeNote: [
+    '平均 13 km/h · 含 2 分鐘站點借還車緩衝',
+    '{dist} · 13 km/h (+2 min dock)',
+    '{dist} · 平均 13 km/h・貸出/返却 +2分',
+    '{dist} · 평균 13 km/h (대여·반납 +2분)',
+    '{dist} · 13 km/h (+2 phút mượn/trả)',
+    '{dist} · 13 km/h (ငှား/ပြန် +၂ မိနစ်)',
+  ],
+  walkFasterNote: [
+    '直接步行更快，約 {n} 分鐘',
+    'Faster on foot, about {n} min',
+    '徒歩のほうが早いです（約{n}分）',
+    '직접 걷는 게 더 빨라요 (약 {n}분)',
+    'Đi bộ nhanh hơn, khoảng {n} phút',
+    'လမ်းလျှောက်တာ ပိုမြန်ပါတယ် ({n} မိနစ်ခန့်)',
+  ],
+  localGpsActive: [
+    '已使用本機定位',
+    'Using local location',
+    '端末の位置情報を使用中',
+    '로컬 위치 사용 중',
+    'Đang dùng vị trí thiết bị',
+    'စက်တည်နေရာ သုံးနေသည်',
+  ],
+  enableBackendSync: [
+    '開啟後端同步',
+    'Enable sync',
+    'サーバー同期',
+    '서버 동기화',
+    'Bật đồng bộ',
+    'ဆာဗာချိတ်ဆက်ရန်',
+  ],
+  dismissNotice: ['隱藏提示', 'Dismiss', '閉じる', '닫기', 'Ẩn', 'ပိတ်ရန်'],
   twoStops: ['今晚兩站','Two stops tonight','今夜の2軒','오늘 밤 두 곳','Hai điểm tối nay','ဒီည သွားစရာ နှစ်နေရာ'],
   eatSing: ['吃完去唱歌','Food then karaoke','食事のあとにカラオケ','먹고 노래방 가기','Ăn rồi hát karaoke','စားပြီး ကာရာအိုကေဆိုမယ်'],
   drinkEat: ['小酌後吃宵夜','Drinks then late-night food','一杯飲んでから夜食','한잔하고 야식 먹기','Uống rồi ăn khuya','သောက်ပြီး ညစာစားမယ်'],
@@ -577,7 +611,11 @@ export function t(
 ): string {
   const idx = SUPPORTED_LOCALES.indexOf(locale);
   const template = MESSAGES[key]?.[idx >= 0 ? idx : 0] ?? key;
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
+  let rendered = template.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
+  if (locale === 'en' && key === 'ride' && Number(values.stops) === 1) {
+    rendered = rendered.replace(/\b1 stops\b/, '1 stop');
+  }
+  return rendered;
 }
 
 export function stationName(locale: Locale, name: string, signed = true): string {
@@ -622,5 +660,17 @@ export function venueText(
 ): string {
   if (locale === 'zh-Hant') return venue[key];
   const foreignLocale = locale as TranslationLocale;
-  return DAAN_VENUE_TRANSLATIONS[foreignLocale]?.[venue.id]?.[key] || venue[key];
+  const text = DAAN_VENUE_TRANSLATIONS[foreignLocale]?.[venue.id]?.[key] || venue[key];
+  if (key === 'description') {
+    if (
+      locale === 'en' &&
+      /^(is|was|has|have|offers|serves|features|combines|sits|stands)\b/.test(text)
+    ) {
+      return `${venue.name} ${text}`;
+    }
+    if (locale === 'ja' && /^は/.test(text)) {
+      return `${venue.name}${text}`;
+    }
+  }
+  return text;
 }

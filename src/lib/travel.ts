@@ -482,15 +482,10 @@ export function computeTravelEstimates(
 
   let transitMin: number;
   let transitNote: string;
-  if (roadKm < 0.75) {
+  const isWalkFasterShort = straightKm < 0.75 || roadKm < 0.9;
+  if (isWalkFasterShort) {
     transitMin = walkMin;
-    transitNote = isZh
-      ? isAfterMidnight
-        ? '00:00 後捷運已收班 · 距離極近建議直接步行'
-        : '距離極近（<750m），直接步行比進站更快'
-      : isAfterMidnight
-      ? t(locale, 'midnight')
-      : `${formatRoadKmText(roadKm)} · ${t(locale, 'walk')}`;
+    transitNote = t(locale, 'walkFasterNote', { n: walkMin });
   } else {
     transitMin = Math.max(
       6,
@@ -533,9 +528,7 @@ export function computeTravelEstimates(
       minutes: bikeMin,
       etaText: t(locale, 'minutes', { n: bikeMin }),
       distanceKm: roadKm,
-      note: isZh
-        ? '平均 13 km/h · 含 2 分鐘站點借還車緩衝'
-        : `${formatRoadKmText(roadKm)} · 13 km/h (+2m dock)`,
+      note: t(locale, 'bikeNote', { dist: formatRoadKmText(roadKm) }),
       inTraffic: false,
       lines: [],
       unavailable: false,
@@ -565,11 +558,13 @@ export function computeTravelEstimates(
     },
     transit: {
       mode: 'transit',
-      icon: '🚇',
+      icon: isWalkFasterShort ? '🚶' : '🚇',
       title: t(locale, 'transit'),
-      shortLabel: `🚇 ${t(locale, 'minutes', { n: transitMin })}`,
+      shortLabel: `${isWalkFasterShort ? '🚶' : '🚇'} ${t(locale, 'minutes', { n: transitMin })}`,
       minutes: transitMin,
-      etaText: isAfterMidnight
+      etaText: isWalkFasterShort
+        ? t(locale, 'aboutMinutes', { n: transitMin })
+        : isAfterMidnight
         ? `${t(locale, 'aboutMinutes', { n: transitMin })}*`
         : t(locale, 'minutes', { n: transitMin }),
       distanceKm: roadKm,
@@ -580,7 +575,7 @@ export function computeTravelEstimates(
       reason: '',
       isAfterMidnight,
       isGoogleLive: false,
-      gmapsUrl: buildGoogleMapsDirUrl(origin, venue, 'transit'),
+      gmapsUrl: buildGoogleMapsDirUrl(origin, venue, isWalkFasterShort ? 'walking' : 'transit'),
     },
   };
 
@@ -700,6 +695,13 @@ export function planMetroTrip(
   origin: { lat: number; lng: number },
   venue: { lat: number; lng: number }
 ): MetroTripPlan | null {
+  const directStraightKm = haversineKm(origin.lat, origin.lng, venue.lat, venue.lng);
+  const directRoadKm = directStraightKm * DAAN_GRID_DETOUR_FACTOR;
+  if (directStraightKm < 0.75 || directRoadKm < 0.9) {
+    return null;
+  }
+  const directWalkMinutes = Math.max(1, Math.round((directRoadKm / 4.6) * 60));
+
   const stations = new Map<string, MetroStation>(
     METRO_LINES.flatMap(({ stops }) =>
       stops.map(([name, lat, lng]): [string, MetroStation] => [
@@ -768,6 +770,14 @@ export function planMetroTrip(
           });
         }
       }
+      const entryMinutes = Math.ceil(((start.km * DAAN_GRID_DETOUR_FACTOR) / 4.6) * 60);
+      const exitMinutes = Math.max(1, Math.round(((end.km * DAAN_GRID_DETOUR_FACTOR) / 4.6) * 60));
+      const metroTotalMinutes =
+        entryMinutes + (segments.length > 0 ? current.cost + 4 : 0) + exitMinutes;
+      if (directWalkMinutes <= metroTotalMinutes) {
+        return null;
+      }
+
       return {
         origin,
         start: start.station,
