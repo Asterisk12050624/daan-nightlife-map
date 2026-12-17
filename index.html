@@ -66,43 +66,7 @@
         </div>
       </header>
 
-      <!-- 出發點定位與切換區 -->
-      <section class="origin-box" aria-label="出發起點設定">
-        <div class="origin-current-row">
-          <div class="origin-pin-badge" aria-hidden="true">
-            <span class="origin-pulse-dot"></span>
-          </div>
-          <div class="origin-info">
-            <span data-i18n="origin" class="origin-label">目前出發起點</span>
-            <strong class="origin-name" id="currentOriginName">捷運忠孝復興站</strong>
-          </div>
-          <span class="origin-coords" id="currentOriginCoords">25.0416, 121.5438</span>
-        </div>
-
-        <div class="origin-actions-row">
-          <button type="button" class="btn-origin-action" id="btnLocateMe" title="使用瀏覽器 GPS 取得目前位置">
-            <span aria-hidden="true">📍</span>
-            <span data-i18n="locate" id="btnLocateMeLabel">使用目前位置</span>
-          </button>
-          <button type="button" class="btn-origin-action" id="btnPickOnMap" aria-pressed="false" title="點擊地圖任意位置設定自訂起點">
-            <span aria-hidden="true">📌</span>
-            <span data-i18n="pick" id="btnPickOnMapLabel">地圖自訂起點</span>
-          </button>
-        </div>
-
-        <div class="origin-preset-row">
-          <label for="presetOriginSelect" class="sr-only">快速切換大安區捷運站預設起點</label>
-          <div class="select-wrapper">
-            <span class="select-prefix" aria-hidden="true">🚇 起點快選：</span>
-            <select id="presetOriginSelect" class="preset-select" aria-label="快速切換大安區預設起點">
-              <option value="">載入預設起點中…</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 定位狀態與權限降級友善提示 -->
-        <p class="origin-status-msg" id="originStatusMsg" role="status" aria-live="polite" hidden></p>
-      </section>
+      <p class="sr-only" id="originStatusMsg" role="status" aria-live="polite" hidden></p>
 
       <!-- 搜尋與分類篩選區 -->
       <search class="filter-controls" aria-label="搜尋與篩選深夜場所">
@@ -230,12 +194,7 @@
     <main class="map-stage" aria-label="大安區深夜互動地圖">
       <div id="nightlifeMap" class="map-canvas"></div>
 
-      <!-- 點擊地圖自訂起點提示橫幅 -->
-      <div class="map-pick-banner" id="mapPickBanner" role="status" aria-live="polite" hidden>
-        <span class="pick-banner-dot" aria-hidden="true"></span>
-        <span>請直接點擊地圖上任意位置設定出發起點，系統將即時重算所有交通耗時</span>
-        <button type="button" class="btn-cancel-pick" id="btnCancelPick">取消 (Esc)</button>
-      </div>
+
 
       <!-- 右上角浮動地圖工具列（我的位置 / 底圖切換 / 重置視角 / 總覽） -->
       <div class="map-top-controls">
@@ -338,7 +297,7 @@
       </div>
 
       <p class="geo-consent-footnote">
-        按 <kbd>Esc</kbd> 或點選暫不使用皆可立即瀏覽，之後隨時可於左側「使用目前位置」重新開啟。
+        按 <kbd>Esc</kbd> 或點選暫不使用皆可立即瀏覽，之後隨時可於地圖上的「我的位置」重新開啟。
       </p>
     </div>
   </dialog>

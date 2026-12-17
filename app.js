@@ -109,14 +109,13 @@
       name: '捷運忠孝復興站（東區SOGO）',
       lat: 25.0416,
       lng: 121.5438,
-      source: 'preset', // 'preset' | 'gps' | 'ip' | 'map-pin'
+      source: 'preset', // 'preset' | 'gps' | 'ip'
       accuracy: null, // GPS 精準度半徑 (公尺)
     },
     lastUserLocation: null, // { lat, lng, accuracy, source, name }
     geoWatchId: null,
     bestGeoAccuracy: Infinity,
     userPannedMap: false,
-    isPickingOrigin: false,
 
     // 篩選與排序狀態
     category: 'all', // 'all' | 'supper' | 'bar' | 'ktv'
@@ -170,13 +169,6 @@
 
   function cacheDom() {
     dom.liveClockText = document.getElementById('liveClockText');
-    dom.currentOriginName = document.getElementById('currentOriginName');
-    dom.currentOriginCoords = document.getElementById('currentOriginCoords');
-    dom.btnLocateMe = document.getElementById('btnLocateMe');
-    dom.btnLocateMeLabel = document.getElementById('btnLocateMeLabel');
-    dom.btnPickOnMap = document.getElementById('btnPickOnMap');
-    dom.btnPickOnMapLabel = document.getElementById('btnPickOnMapLabel');
-    dom.presetOriginSelect = document.getElementById('presetOriginSelect');
     dom.originStatusMsg = document.getElementById('originStatusMsg');
 
     dom.searchInput = document.getElementById('searchInput');
@@ -203,8 +195,6 @@
     dom.venueListContainer = document.getElementById('venueListContainer');
 
     dom.mapCanvas = document.getElementById('nightlifeMap');
-    dom.mapPickBanner = document.getElementById('mapPickBanner');
-    dom.btnCancelPick = document.getElementById('btnCancelPick');
     dom.btnFocusMyLocation = document.getElementById('btnFocusMyLocation');
     dom.btnToggleBasemap = document.getElementById('btnToggleBasemap');
     dom.basemapLabel = document.getElementById('basemapLabel');
@@ -1118,26 +1108,6 @@
       }
     });
 
-    // 支援點擊地圖任意處設定自訂起點
-    state.map.on('click', (e) => {
-      if (!state.isPickingOrigin) return;
-      const { lat, lng } = e.latlng;
-      const nearHint = findNearestPresetNote(lat, lng);
-      setOrigin(
-        {
-          id: 'custom-map-pin',
-          name: nearHint ? `自訂地圖起點（${nearHint}）` : '自訂地圖點擊位置',
-          lat,
-          lng,
-          source: 'map-pin',
-          accuracy: null,
-        },
-        { fly: false }
-      );
-      togglePickOriginMode(false);
-      setOriginStatus(`已將出發點設為地圖點擊位置 (${lat.toFixed(4)}, ${lng.toFixed(4)})，已重算所有場所時間！`);
-      showToast('📌 已更新地圖自訂出發點，到達時間已同步重算');
-    });
   }
 
   function buildOriginMarkerIcon() {
@@ -1151,7 +1121,7 @@
       badgeHtml = `<span class="user-origin-badge">📍 您目前的位置${escapeHtml(accSuffix)}</span>`;
     } else if (src === 'ip') {
       badgeHtml =
-        '<span class="user-origin-badge user-origin-badge--ip">🌐 約略位置（可拖曳微調）</span>';
+        '<span class="user-origin-badge user-origin-badge--ip">🌐 約略位置</span>';
     }
 
     return L.divIcon({
@@ -1159,7 +1129,7 @@
       iconSize: [40, 40],
       iconAnchor: [20, 20],
       html: `
-        <div class="user-blue-dot-wrap" title="可拖曳調整出發點">
+        <div class="user-blue-dot-wrap">
           ${badgeHtml}
           <span class="user-blue-pulse"></span>
           <span class="user-blue-core"></span>
@@ -1211,7 +1181,6 @@
     if (!state.originMarker) {
       state.originMarker = L.marker([state.origin.lat, state.origin.lng], {
         icon,
-        draggable: true,
         zIndexOffset: 1000,
       }).addTo(state.map);
 
@@ -1221,23 +1190,6 @@
         className: 'daan-tooltip',
       });
 
-      state.originMarker.on('dragend', () => {
-        const pos = state.originMarker.getLatLng();
-        const nearHint = findNearestPresetNote(pos.lat, pos.lng);
-        stopGeoWatch();
-        setOrigin(
-          {
-            id: 'custom-drag-pin',
-            name: nearHint ? `拖曳自訂起點（${nearHint}）` : '自訂拖曳起點',
-            lat: pos.lat,
-            lng: pos.lng,
-            source: 'map-pin',
-            accuracy: null,
-          },
-          { fly: false }
-        );
-        showToast('📍 已依拖曳位置重新計算所有交通時間');
-      });
     } else {
       state.originMarker.setLatLng([state.origin.lat, state.origin.lng]);
       if (typeof state.originMarker.setIcon === 'function') {
@@ -1252,7 +1204,7 @@
     }
 
     state.originMarker.setTooltipContent(
-      `<strong>${escapeHtml(t('from', { station: stationName(state.origin.name) }))}</strong><br/><span style="color:#94a3b8;font-size:11px;">可拖曳藍點微調位置</span>`
+      `<strong>${escapeHtml(t('from', { station: stationName(state.origin.name) }))}</strong>`
     );
   }
 
@@ -2143,10 +2095,6 @@
     }
 
     // 同步起點顯示
-    if (dom.currentOriginName) dom.currentOriginName.textContent = stationName(state.origin.name);
-    if (dom.currentOriginCoords) {
-      dom.currentOriginCoords.textContent = `${state.origin.lat.toFixed(4)}, ${state.origin.lng.toFixed(4)}`;
-    }
     renderOriginMarker();
 
     // 計算篩選與排序清單
@@ -2228,7 +2176,7 @@
         ? Number(newOrigin.accuracy)
         : null;
 
-    // 切換至捷運預設起點、地圖自訂起點或網路約略位置時，立即停止 watchPosition 追蹤，絕不與使用者搶控制權
+    // 使用預設起點或網路約略位置時，立即停止 watchPosition 追蹤，絕不與使用者搶控制權
     if (nextSource !== 'gps') {
       stopGeoWatch();
     }
@@ -2255,13 +2203,6 @@
     ensureTileProviderForCoords(state.origin.lat, state.origin.lng);
     resetBatchTravelState();
 
-    if (dom.presetOriginSelect) {
-      if (state.origin.source === 'preset') {
-        dom.presetOriginSelect.value = state.origin.id;
-      } else {
-        dom.presetOriginSelect.value = '';
-      }
-    }
 
     refreshUI();
 
@@ -2277,30 +2218,6 @@
       state.map.flyTo([state.origin.lat, state.origin.lng], Math.max(state.map.getZoom(), 14), {
         duration: 0.6,
       });
-    }
-  }
-
-  function togglePickOriginMode(forceState) {
-    const next = typeof forceState === 'boolean' ? forceState : !state.isPickingOrigin;
-    state.isPickingOrigin = next;
-
-    if (dom.btnPickOnMap) {
-      dom.btnPickOnMap.setAttribute('aria-pressed', String(next));
-      dom.btnPickOnMap.classList.toggle('is-active', next);
-    }
-    if (dom.btnPickOnMapLabel) {
-      dom.btnPickOnMapLabel.textContent = next ? '點擊地圖中…' : '地圖自訂起點';
-    }
-    if (dom.mapPickBanner) {
-      dom.mapPickBanner.hidden = !next;
-    }
-    if (dom.mapCanvas) {
-      dom.mapCanvas.classList.toggle('is-picking-origin', next);
-    }
-
-    // 手機版若在清單模式開啟地圖選點，自動切到地圖檢視
-    if (next && window.innerWidth <= 960 && document.body.getAttribute('data-mobile-view') === 'list') {
-      setMobileView('map');
     }
   }
 
@@ -2325,11 +2242,11 @@
       const { isFileProtocol, isInsecureContext } = getLocationContextInfo();
       if (isFileProtocol) {
         dom.geoConsentContextHint.textContent =
-          '💡 偵測到您以本機檔案（file://）開啟，瀏覽器會封鎖精確 GPS 授權；按同意將嘗試以網路約略定位（可拖曳藍點微調）。如需精確 GPS，請雙擊資料夾內的「啟動大安深夜地圖.command」以 http://localhost:8000 開啟。';
+          '💡 偵測到您以本機檔案（file://）開啟，瀏覽器會封鎖精確 GPS 授權；按同意將嘗試以網路約略定位。如需精確 GPS，請雙擊資料夾內的「啟動大安深夜地圖.command」以 http://localhost:8000 開啟。';
         dom.geoConsentContextHint.hidden = false;
       } else if (isInsecureContext) {
         dom.geoConsentContextHint.textContent =
-          '💡 偵測到目前為非安全連線環境，瀏覽器可能限制精確 GPS；按同意將嘗試定位並於受限時改用網路約略定位（可拖曳藍點微調），或改雙擊「啟動大安深夜地圖.command」以 http://localhost:8000 開啟。';
+          '💡 偵測到目前為非安全連線環境，瀏覽器可能限制精確 GPS；按同意將嘗試定位並於受限時改用網路約略定位，或改雙擊「啟動大安深夜地圖.command」以 http://localhost:8000 開啟。';
         dom.geoConsentContextHint.hidden = false;
       } else {
         dom.geoConsentContextHint.hidden = true;
@@ -2502,11 +2419,8 @@
   function handleGeolocationRequest() {
     const { isFileProtocol, isInsecureContext } = getLocationContextInfo();
 
-    const setLocateButtonBusy = (busy, labelText) => {
-      if (dom.btnLocateMe) dom.btnLocateMe.disabled = Boolean(busy);
-      if (dom.btnLocateMeLabel) {
-        dom.btnLocateMeLabel.textContent = labelText || (busy ? '定位偵測中…' : '使用目前位置');
-      }
+    const setLocateButtonBusy = (busy) => {
+      if (dom.btnFocusMyLocation) dom.btnFocusMyLocation.disabled = busy;
     };
 
     // Step A：非同步檢查瀏覽器權限狀態作為診斷參考，絕不阻塞點擊手勢內的 getCurrentPosition() 同步呼叫
@@ -2578,7 +2492,7 @@
         ? '瀏覽器網站權限或系統定位服務未開啟'
         : '精確 GPS 逾時或暫無訊號';
 
-      setLocateButtonBusy(true, '網路定位中…');
+      setLocateButtonBusy(true);
       setOriginStatus(`${gpsReasonTag}，正在為您嘗試免權限網路約略定位…`);
 
       const ipLoc = await fetchApproximateLocationByIp();
@@ -2591,7 +2505,7 @@
         setOrigin(
           {
             id: 'user-ip-approx',
-            name: '我的約略位置（網路定位，可拖曳藍點微調）',
+            name: '我的約略位置（網路定位）',
             lat: ipLoc.lat,
             lng: ipLoc.lng,
             source: 'ip',
@@ -2600,7 +2514,7 @@
           { fly: false }
         );
 
-        // 無論使用者所在地區皆立即飛至約略位置並顯示常駐標籤，方便直接拖曳藍點精準微調
+        // 無論使用者所在地區皆立即飛至約略位置並顯示常駐標籤
         focusMapForLocatedOrigin(ipLoc.lat, ipLoc.lng, true);
 
         const cityHint = ipLoc.city ? `（${ipLoc.city}周邊` : '（';
@@ -2610,10 +2524,10 @@
           : `如需精確 GPS：${platformGuide}。`;
 
         setOriginStatus(
-          `瀏覽器未授予精確 GPS（原因：${gpsReasonTag}），已標記網路約略位置${cityHint}${distHint}並重算全部 ${state.venues.length} 間場所時間，可直接拖曳藍點微調。${enableTip}`,
+          `瀏覽器未授予精確 GPS（原因：${gpsReasonTag}），已標記網路約略位置${cityHint}${distHint}並重算全部 ${state.venues.length} 間場所時間。${enableTip}`,
           true
         );
-        showToast('🌐 已標記網路約略位置，可直接拖曳藍點精準微調');
+        showToast('🌐 已標記網路約略位置');
         return;
       }
 
@@ -2622,14 +2536,14 @@
       let toastMsg;
 
       if (isFileProtocol) {
-        statusMsg = `目前以本機檔案（file://）開啟，瀏覽器已封鎖精確 GPS 且無法連線網路定位，維持「${state.origin.name}」為起點；請雙擊資料夾內的「啟動大安深夜地圖.command」以 http://localhost:8000 開啟，或直接點擊地圖自訂起點。`;
+        statusMsg = `目前以本機檔案（file://）開啟，瀏覽器已封鎖精確 GPS 且無法連線網路定位，維持「${state.origin.name}」為起點；請雙擊資料夾內的「啟動大安深夜地圖.command」以 http://localhost:8000 開啟。`;
         toastMsg = '💡 請雙擊「啟動大安深夜地圖.command」以 localhost 開啟精確定位';
       } else if (isDeniedLike || isInsecureContext) {
-        statusMsg = `尚未取得裝置定位權限，已維持「${state.origin.name}」為起點；${platformGuide}，亦可先使用捷運站快選或點擊地圖自訂起點。`;
-        toastMsg = '💡 請開啟瀏覽器／系統定位權限，或先點地圖自訂起點';
+        statusMsg = `尚未取得裝置定位權限，已維持「${state.origin.name}」為起點；${platformGuide}。`;
+        toastMsg = '💡 請開啟瀏覽器／系統定位權限';
       } else {
-        statusMsg = `裝置定位逾時或暫無訊號，且網路約略定位無法連線，已維持「${state.origin.name}」為起點；請稍後重試，或改選捷運站快選／點擊地圖設定起點。`;
-        toastMsg = '⏳ 定位逾時或無訊號，可稍後重試或點擊地圖自訂起點';
+        statusMsg = `裝置定位逾時或暫無訊號，且網路約略定位無法連線，已維持「${state.origin.name}」為起點；請稍後重試。`;
+        toastMsg = '⏳ 定位逾時或無訊號，可稍後重試';
       }
 
       setOriginStatus(statusMsg, true);
@@ -2642,7 +2556,7 @@
     }
 
     stopGeoWatch();
-    setLocateButtonBusy(true, '定位偵測中…');
+    setLocateButtonBusy(true);
     setOriginStatus(
       isFileProtocol
         ? '偵測到本機檔案模式，正在嘗試裝置定位（受限時將自動切換網路約略定位）…'
@@ -2719,22 +2633,6 @@
      10. 事件綁定與資料掛載偵測
      ======================================================================== */
 
-  function populatePresetSelect() {
-    if (!dom.presetOriginSelect) return;
-    const optionsHtml = [
-      `<option value="">— ${t('preset')} —</option>`,
-      ...state.presets.map((p) => {
-        const suffix = window.DaanLanguage.locale === 'zh-Hant' && p.note ? ` · ${p.note}` : '';
-        return `<option value="${escapeHtml(p.id)}">${escapeHtml(stationName(p.name))}${escapeHtml(suffix)}</option>`;
-      }),
-    ].join('');
-    dom.presetOriginSelect.innerHTML = optionsHtml;
-
-    if (state.origin.source === 'preset') {
-      dom.presetOriginSelect.value = state.origin.id;
-    }
-  }
-
   function bindEvents() {
     // 0. 開啟網站之裝置定位授權徵詢彈窗（同意時於點擊手勢內直接同步觸發設備定位）
     if (dom.btnGeoConsentAccept) {
@@ -2747,13 +2645,13 @@
     if (dom.btnGeoConsentDecline) {
       dom.btnGeoConsentDecline.addEventListener('click', () => {
         closeGeoConsentModal();
-        showToast(`捷運 已先以「${state.origin.name}」為起點，隨時可按左側「使用目前位置」定位`);
+        showToast(`捷運 已先以「${state.origin.name}」為起點，可以按地圖上的「我的位置」定位`);
       });
     }
     if (dom.geoConsentDialog) {
       // 支援按 Esc（原生 cancel 事件）關閉並維持預設捷運起點
       dom.geoConsentDialog.addEventListener('cancel', () => {
-        showToast(`捷運 已維持預設起點「${state.origin.name}」，可隨時點擊左側重新定位`);
+        showToast(`捷運 已維持預設起點「${state.origin.name}」，可按地圖上的「我的位置」重新定位`);
       });
       // 點擊遮罩背景亦可輕量關閉
       dom.geoConsentDialog.addEventListener('click', (e) => {
@@ -2763,47 +2661,11 @@
       });
     }
 
-    // 1. GPS 定位與地圖自訂選點
-    if (dom.btnLocateMe) {
-      dom.btnLocateMe.addEventListener('click', handleGeolocationRequest);
-    }
-    if (dom.btnPickOnMap) {
-      dom.btnPickOnMap.addEventListener('click', () => togglePickOriginMode());
-    }
-    if (dom.btnCancelPick) {
-      dom.btnCancelPick.addEventListener('click', () => togglePickOriginMode(false));
-    }
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        if (dom.geoConsentDialog && dom.geoConsentDialog.open) {
-          return;
-        }
-        if (state.isPickingOrigin) {
-          togglePickOriginMode(false);
-        } else if (state.selectedVenueId) {
-          closeDetailSheet();
-        }
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && state.selectedVenueId && !document.querySelector('dialog[open]')) {
+        closeDetailSheet();
       }
     });
-
-    // 2. 預設起點下拉快選
-    if (dom.presetOriginSelect) {
-      dom.presetOriginSelect.addEventListener('change', (e) => {
-        const chosenId = e.target.value;
-        const found = state.presets.find((p) => p.id === chosenId);
-        if (!found) return;
-        togglePickOriginMode(false);
-        setOriginStatus('');
-        setOrigin({
-          id: found.id,
-          name: found.name,
-          lat: found.lat,
-          lng: found.lng,
-          source: 'preset',
-        });
-        showToast(`捷運 起點已切換至「${found.name}」`);
-      });
-    }
 
     // 3. 關鍵字搜尋
     if (dom.searchInput) {
@@ -3031,7 +2893,6 @@
         source: 'preset',
       };
     }
-    populatePresetSelect();
 
     if (Array.isArray(window.DAAN_VENUES) && window.DAAN_VENUES.length > 0) {
       state.venues = normalizeVenues(window.DAAN_VENUES);
@@ -3145,7 +3006,6 @@
     cacheDom();
     window.DaanLanguage.bind(() => {
       applyBasemapMode(state.basemapMode);
-      populatePresetSelect();
       refreshUI();
       if (state.selectedVenueId) updateSelectedRouteAndSheet();
       if (state.youBikeVisible) {
@@ -3175,8 +3035,21 @@
     // 背景非同步初始化 Google Maps Platform 交通時間服務（絕不阻塞首屏渲染）
     initGoogleRoutingInBackground();
 
-    // 開啟網站時主動彈出質感定位授權徵詢視窗，同意後即使用設備定位
-    openGeoConsentModal();
+    requestStartupLocation();
+  }
+
+  async function requestStartupLocation() {
+    let permission;
+    try {
+      permission = await navigator.permissions?.query({ name: 'geolocation' });
+    } catch {
+      // Browsers without a geolocation permission query use the consent dialog.
+    }
+    if (permission?.state === 'granted') {
+      handleGeolocationRequest();
+    } else if (permission?.state !== 'denied') {
+      openGeoConsentModal();
+    }
   }
 
   if (document.readyState === 'loading') {
