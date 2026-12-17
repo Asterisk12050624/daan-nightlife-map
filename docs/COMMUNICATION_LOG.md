@@ -192,3 +192,13 @@
 
 - 店家標記改用餐碗、酒杯及麥克風，YouBike 站點改用自行車圖示。圖例沿用相同圖案，分類名稱跟隨語言設定，地圖標記保留可供輔助技術辨識的店名。
 - JavaScript 語法檢查通過，已驗證四種標記與圖例引用對應的圖示，以及選取店家名稱的跳脫處理。
+
+
+---
+
+## 階段 12：沿用協作者霓虹介面、全站 6 語系與跨語言 SVG 圖示至 Next.js（2026-12-17）
+
+- **整合背景**：協作者 `lunlunyou` 於 12/11 連續提交 11 筆更新（Commits `3f8bea7`–`d61b076`），涵蓋台北夜生活霓虹深紫視覺、6 種語言全站介面與 50 間場所 750 筆翻譯、32 座台北捷運站名多語化以及跨語言 SVG 地圖圖示；因皆實作於靜態版，由管理者統籌移植至 Next.js App Router 並部署至 Vercel。
+- **Phase 9-1（執行者 B，`feat(phase-9/i18n)`）**：建置 `src/data/venue-translations.ts`（完整轉譯 5 語 × 50 場所 ＝ 750 筆翻譯）與 `src/lib/i18n.ts`（93 個 6 語系 UI key，包含 Next.js 專屬後端定位同步與撤回授權文案、32 座捷運站名與 5 條路線方向）。
+- **Phase 9-2（執行者 B，`feat(phase-9/nextjs)`）**：更新 `src/app/globals.css`、`src/lib/travel.ts` 與 `src/components/NightlifeMapClient.tsx`，全面套用霓虹夜生活配色、4 組跨語言 SVG 地圖符號、頁首與定位彈窗雙語言選單同步、以及切換語系免重打 `/api/youbike` 與不重飛鏡頭優化；管理者於 `tsc --noEmit` 捕捉並督導修復 `travel.ts` 6 處嚴格型別窄化後，通過 `npm run typecheck`（0 錯誤）與 `npm run build`（991ms 零警告）。
+- **Phase 9-3（管理者，`docs(phase-9/log)`）**：更新 `README.md` 與本紀錄，標記 **`v2.3-neon-i18n`** 推送至 GitHub `main`，觸發 Vercel 自動重新部署至 `https://daan-nightlife-map.vercel.app/`。
