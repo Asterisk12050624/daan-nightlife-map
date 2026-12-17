@@ -3,6 +3,7 @@
   const messages = {
     title: ['台北大安・深夜享樂地圖','Daan After-Hours Map','台北・大安ナイトマップ','타이베이 다안 심야 지도','Bản đồ đêm Đại An','တာအန်း ညပိုင်းမြေပုံ'],
     language: ['語言','Language','言語','언어','Ngôn ngữ','ဘာသာစကား'],
+    pollTitle: ['朋友匿名投票','Anonymous group vote','友達と匿名投票','친구 익명 투표','Bạn bè bình chọn ẩn danh','သူငယ်ချင်းများ အမည်မဖော် မဲပေးရန်'],
     wheelTitle: ['今晚去哪？','Where to tonight?','今夜はどこへ？','오늘 밤 어디 갈까?','Tối nay đi đâu?','ဒီည ဘယ်သွားမလဲ။'],
     wheelQuestion: ['今晚想做什麼？','What are you in the mood for?','今夜は何をしたい？','오늘 밤 뭐 하고 싶어요?','Tối nay bạn muốn làm gì?','ဒီည ဘာလုပ်ချင်လဲ။'],
     wheelDrink: ['喝點酒','Get a drink','お酒を飲む','한잔하기','Đi uống','သောက်မယ်'],
