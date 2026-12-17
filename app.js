@@ -1527,7 +1527,7 @@
     return tokens.every((tk) => haystack.includes(tk));
   }
 
-  function getProcessedVenues() {
+  function getProcessedVenues(category = state.category) {
     // 先依「關鍵字 ＋ 時間軸」過濾，以便計算各分類即時符合數量
     const timeAndSearchMatched = [];
 
@@ -1571,9 +1571,9 @@
 
     // 套用分類篩選
     const filtered =
-      state.category === 'all'
+      category === 'all'
         ? timeAndSearchMatched
-        : timeAndSearchMatched.filter((item) => item.venue.category === state.category);
+        : timeAndSearchMatched.filter((item) => item.venue.category === category);
 
     // 套用排序
     filtered.sort((a, b) => {
@@ -3049,6 +3049,98 @@
      11. 啟動入口
      ======================================================================== */
 
+  function bindRoulette() {
+    const dialog = document.getElementById('rouletteDialog');
+    const disk = document.getElementById('rouletteDisk');
+    const spin = document.getElementById('rouletteSpin');
+    const result = document.getElementById('rouletteResult');
+    const show = document.getElementById('rouletteShow');
+    const tips = { bar: 'wheelTipBar', supper: 'wheelTipSupper', ktv: 'wheelTipKtv' };
+    let picked = null;
+    let lastId = null;
+    let timer = null;
+
+    function reset() {
+      window.clearTimeout(timer);
+      picked = null;
+      spin.disabled = false;
+      show.hidden = true;
+      result.replaceChildren();
+      disk.replaceChildren();
+      disk.style.removeProperty('--wheel-slices');
+      disk.style.removeProperty('--wheel-turn');
+      disk.classList.remove('is-spinning');
+    }
+
+    document.querySelectorAll('[data-open-wheel]').forEach((button) => {
+      button.addEventListener('click', () => dialog.showModal());
+    });
+    dialog.addEventListener('close', reset);
+    dialog.addEventListener('change', reset);
+
+    spin.addEventListener('click', () => {
+      reset();
+      const category = dialog.querySelector('input:checked').value;
+      const pool = getProcessedVenues(category).map(({ venue }) => venue);
+      if (!pool.length) {
+        result.textContent = t('wheelEmpty');
+        return;
+      }
+
+      // Draw a sample without replacement so the wheel stays legible.
+      const entries = [];
+      while (pool.length && entries.length < 6) {
+        const index = Math.floor(Math.random() * pool.length);
+        entries.push(pool.splice(index, 1)[0]);
+      }
+      const choices = entries.map((venue, index) => ({ venue, index }))
+        .filter(({ venue }) => entries.length === 1 || venue.id !== lastId);
+      const winner = choices[Math.floor(Math.random() * choices.length)];
+      const slice = 360 / entries.length;
+      const colors = ['#623459', '#473965', '#315064', '#753f47', '#365c56', '#504064'];
+      disk.style.setProperty('--wheel-slices', entries.map((_, index) =>
+        `${colors[index]} ${index * slice}deg ${(index + 1) * slice}deg`).join(', '));
+      entries.forEach((venue, index) => {
+        const label = document.createElement('span');
+        label.className = 'roulette-wedge-label';
+        label.textContent = venue.name;
+        label.style.setProperty('--wedge-angle', `${(index + 0.5) * slice - 90}deg`);
+        disk.append(label);
+      });
+      spin.disabled = true;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduced) {
+        // Commit the reset angle before starting the next transition.
+        disk.getBoundingClientRect();
+        disk.classList.add('is-spinning');
+      }
+      disk.style.setProperty('--wheel-turn', `${1800 - (winner.index + 0.5) * slice}deg`);
+      timer = window.setTimeout(() => {
+        picked = winner.venue;
+        lastId = picked.id;
+        const name = document.createElement('strong');
+        name.textContent = picked.name;
+        const note = document.createElement('p');
+        note.textContent = t(tips[category]);
+        const details = document.createElement('p');
+        details.textContent = [
+          venueText(picked, 'hoursText'), venueText(picked, 'highlight'),
+        ].filter(Boolean).join(' · ');
+        result.replaceChildren(name, details, note);
+        show.hidden = false;
+        spin.disabled = false;
+      }, reduced ? 0 : 1250);
+    });
+
+    show.addEventListener('click', () => {
+      const venue = picked;
+      if (!venue) return;
+      dialog.close();
+      dom.categoryPills.querySelector(`[data-category="${venue.category}"]`)?.click();
+      selectVenue(venue.id, { scrollCard: true, flyMap: true });
+    });
+  }
+
   function bootstrap() {
     cacheDom();
     window.DaanLanguage.bind(() => {
@@ -3066,6 +3158,7 @@
 
     initMap();
     bindEvents();
+    bindRoulette();
 
     const loadedImmediately = tryHydrateVenueData();
     if (!loadedImmediately) {

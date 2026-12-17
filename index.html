@@ -192,6 +192,7 @@
 
       <!-- 結果統計與排序切換列 -->
       <div class="list-toolbar">
+        <button type="button" class="map-ctrl-btn wheel-launch" data-open-wheel data-i18n="wheelTitle">今晚去哪？</button>
         <div class="result-summary">
           <strong id="resultCountNum">0</strong> <span data-i18n="results">間深夜好去處</span>
         </div>
@@ -238,6 +239,7 @@
 
       <!-- 右上角浮動地圖工具列（我的位置 / 底圖切換 / 重置視角 / 總覽） -->
       <div class="map-top-controls">
+        <button type="button" class="map-ctrl-btn wheel-launch" data-open-wheel data-i18n="wheelTitle">今晚去哪？</button>
         <button type="button" class="map-ctrl-btn" id="btnFocusMyLocation" title="飛至我的目前位置（若尚未定位將立即定位）">
           <span data-i18n="locate">我的位置</span>
         </button>
@@ -339,6 +341,23 @@
         按 <kbd>Esc</kbd> 或點選暫不使用皆可立即瀏覽，之後隨時可於左側「使用目前位置」重新開啟。
       </p>
     </div>
+  </dialog>
+
+  <dialog class="roulette-dialog" id="rouletteDialog" aria-labelledby="rouletteTitle">
+    <form method="dialog"><button type="submit" class="btn-close-detail" data-i18n-label="wheelClose" aria-label="關閉轉盤">✕</button></form>
+    <h2 id="rouletteTitle" data-i18n="wheelTitle">今晚去哪？</h2>
+    <fieldset class="roulette-choices">
+      <legend data-i18n="wheelQuestion">今晚想做什麼？</legend>
+      <label><input type="radio" name="rouletteMood" value="bar" checked><span data-i18n="wheelDrink">喝點酒</span></label>
+      <label><input type="radio" name="rouletteMood" value="supper"><span data-i18n="wheelEat">吃點東西</span></label>
+      <label><input type="radio" name="rouletteMood" value="ktv"><span data-i18n="wheelSing">唱首歌</span></label>
+    </fieldset>
+    <div class="roulette-stage" aria-hidden="true">
+      <div id="rouletteDisk" class="roulette-disk"></div>
+    </div>
+    <button type="button" class="map-ctrl-btn roulette-spin" id="rouletteSpin" data-i18n="wheelSpin">轉一下</button>
+    <div class="roulette-result" id="rouletteResult" role="status"></div>
+    <button type="button" class="map-ctrl-btn" id="rouletteShow" data-i18n="wheelShow" hidden>在地圖上看</button>
   </dialog>
 
   <!-- Toast 浮動提示 -->

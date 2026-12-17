@@ -2233,3 +2233,120 @@ body[data-basemap="light"] .map-canvas {
     scroll-behavior: auto !important;
   }
 }
+
+/* Nightlife roulette */
+.wheel-launch,
+.roulette-spin {
+  color: #ffd8f1;
+  border-color: #ff82ce;
+  background: #371e42;
+}
+
+.list-toolbar:has(.wheel-launch) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.roulette-dialog {
+  position: fixed;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  padding: 22px;
+  color: var(--text-primary);
+  background: var(--bg-panel-solid);
+  border: 1px solid var(--neon-pink);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 12px 48px #000b, 0 0 22px #ff82ce38;
+  text-align: center;
+}
+
+.roulette-dialog::backdrop {
+  background: #0c0817bc;
+}
+
+.roulette-dialog h2 {
+  margin: 0 28px 12px;
+}
+
+.roulette-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 0;
+  border: 0;
+}
+
+.roulette-choices legend {
+  margin-inline: auto;
+  color: var(--text-secondary);
+}
+
+.roulette-choices label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.roulette-choices input {
+  accent-color: var(--neon-pink);
+}
+
+.roulette-stage {
+  position: relative;
+  width: min(210px, 60vw);
+  margin: 12px auto;
+}
+
+.roulette-stage::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top: 14px solid var(--neon-cyan);
+  pointer-events: none;
+}
+
+.roulette-disk {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 2px solid #f7caf0;
+  border-radius: 50%;
+  background: conic-gradient(var(--wheel-slices, #623459 0deg 120deg, #315064 120deg 240deg, #473965 240deg 360deg));
+  transform: rotate(var(--wheel-turn, 0deg));
+}
+
+.roulette-disk.is-spinning {
+  transition: transform 1.2s cubic-bezier(.16,.65,.15,1);
+}
+
+.roulette-wedge-label {
+  grid-area: 1 / 1;
+  width: 68px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: rotate(var(--wedge-angle)) translateX(61px);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.roulette-result:not(:empty) {
+  margin: 12px 0;
+}
+
+.roulette-result p {
+  margin: 4px 0;
+  color: var(--text-secondary);
+}
+
+#rouletteShow[hidden] {
+  display: none;
+}
