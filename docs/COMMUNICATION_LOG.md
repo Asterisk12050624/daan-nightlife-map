@@ -252,3 +252,17 @@
 - 在「今晚去哪？」加入「吃完去唱歌」和「小酌後吃宵夜」，依起點、出發整點、步行時間和第一站停留時間推薦兩站。
 - 用分鐘比較預估抵達時刻與店家表定營業時間，納入可解析的固定公休、延長時段和最後點餐。靜態版提供 Next.js 行程入口。
 - 通過 TypeScript 檢查，並驗證兩種行程、跨午夜、半點打烊、固定公休、週末延長與最後點餐。
+
+
+---
+
+## 階段 15：線上全流程操作檢核與 7 項 QA 修繕（2026-12-17）
+
+- **實測結果**：於瀏覽器對 `https://daan-nightlife-map.vercel.app/` 進行全流程互動檢核，確認 Console 0 錯誤、HTTP 0 失敗、`/api/youbike` 成功載入大安區 218 站，並找出 7 項可優化之操作與多語細節。
+- **Phase 12-1（執行者 B，`fix(phase-12/routing)`）**：
+  - `src/lib/travel.ts`：短距離（`< 0.75km` / 步行路程 `< 0.9km` 或步行更快）自動建議直接步行，避免短距繞行雙線捷運。
+  - `src/lib/two-stops.ts`：兩站間步行優先上限 `15 分鐘`（次選 `25 分鐘`）並依總步行順暢度與評分排序。
+  - `src/lib/i18n.ts`：修復英文 `1 stop` 單複數、日文 YouBike 殘留英文、英／日文簡介缺主詞自動補上店名與頁首城市名 6 語化。
+- **Phase 12-2（執行者 B，`fix(phase-12/ui)`）**：
+  - `src/components/NightlifeMapClient.tsx`、`src/app/globals.css`：桌面版 `flyToBounds` 扣除右側詳情卡寬度（`paddingBottomRight: [445, 64]`）防遮擋、兩站店名改為可點擊跳轉地圖並自動精簡彈窗高度、瀏覽器已授權但後端未授權時提供一鍵後端同步膠囊、分離一般 OSRM 與捷運出站步行避免切換估算跳動、底部 Google Maps 導航鈕改 `position: sticky` 不裁切、以及轉盤開窗即預覽 6 間候選店名。
+- **Phase 12-3（管理者，`docs(phase-12/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（1.15s 零警告），標記 **`v2.7-qa-polish`** 推送至 GitHub `main`，觸發 Vercel 自動更新線上網站。
