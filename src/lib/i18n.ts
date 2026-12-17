@@ -38,6 +38,13 @@ const MESSAGES: Record<string, LocalizedTuple> = {
     'တာအန်း ညပိုင်းမြေပုံ',
   ],
   language: ['語言', 'Language', '言語', '언어', 'Ngôn ngữ', 'ဘာသာစကား'],
+  twoStops: ['今晚兩站','Two stops tonight','今夜の2軒','오늘 밤 두 곳','Hai điểm tối nay','ဒီည သွားစရာ နှစ်နေရာ'],
+  eatSing: ['吃完去唱歌','Food then karaoke','食事のあとにカラオケ','먹고 노래방 가기','Ăn rồi hát karaoke','စားပြီး ကာရာအိုကေဆိုမယ်'],
+  drinkEat: ['小酌後吃宵夜','Drinks then late-night food','一杯飲んでから夜食','한잔하고 야식 먹기','Uống rồi ăn khuya','သောက်ပြီး ညစာစားမယ်'],
+  twoStopsRoute: ['站間步行約 {walk} 分鐘 · 第一站停留 {stay} 分鐘','About {walk} min on foot between stops · {stay} min at the first stop','2軒の間は徒歩約{walk}分 · 1軒目は{stay}分滞在','두 곳 사이 도보 약 {walk}분 · 첫 장소에 {stay}분 체류','Đi bộ giữa hai điểm khoảng {walk} phút · Dừng {stay} phút ở điểm đầu','နှစ်နေရာကြား လမ်းလျှောက် {walk} မိနစ်ခန့် · ပထမနေရာတွင် {stay} မိနစ်'],
+  twoStopsOpen: ['依表定時間，抵達時仍營業','Scheduled to be open at arrival','到着時は営業時間内の予定','도착 예정 시각에 영업 예정','Dự kiến còn mở khi đến','ရောက်ချိန်တွင် ဖွင့်ထားရန် စီစဉ်ထားသည်'],
+  twoStopsEmpty: ['這個時刻找不到符合營業時間的兩站組合。試試提早出發或換個行程。','No pair fits the opening hours. Try leaving earlier or choose the other plan.','営業時間に合う2軒がありません。早めの出発や別のプランをお試しください。','영업시간에 맞는 두 곳이 없어요. 더 일찍 출발하거나 다른 코스를 선택하세요.','Không có cặp quán phù hợp. Hãy đi sớm hơn hoặc đổi hành trình.','ဖွင့်ချိန်နှင့် ကိုက်ညီသော နှစ်နေရာ မတွေ့ပါ။ စောစောထွက်ပါ သို့မဟုတ် အစီအစဉ် ပြောင်းပါ။'],
+  twoStopsNote: ['時間為步行估算。公休、臨時變更和現場最後收客以店家公告為準。','Walking times are estimates. Check with each venue for closures, schedule changes and last admission.','徒歩時間は目安です。休業や変更、最終受付はお店にご確認ください。','도보 시간은 예상치입니다. 휴무, 변경 및 마지막 입장은 가게에 확인하세요.','Thời gian đi bộ chỉ là ước tính. Hãy kiểm tra lịch nghỉ, thay đổi và giờ nhận khách cuối.','လမ်းလျှောက်ချိန်မှာ ခန့်မှန်းချက်ဖြစ်သည်။ အပိတ်ရက်၊ အပြောင်းအလဲနှင့် နောက်ဆုံးဝင်ခွင့်ကို ဆိုင်တွင် စစ်ဆေးပါ။'],
   wheelTitle: [
     '今晚去哪？',
     'Where to tonight?',
