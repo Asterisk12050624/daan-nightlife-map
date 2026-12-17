@@ -177,10 +177,6 @@ body[data-basemap="light"] .map-canvas {
   background: #e9eef5;
 }
 
-.map-canvas.is-picking-origin {
-  cursor: crosshair !important;
-}
-
 /* ==========================================================================
    左側欄：品牌頂部區
    ========================================================================== */
@@ -265,167 +261,14 @@ body[data-basemap="light"] .map-canvas {
 }
 
 /* ==========================================================================
-   左側欄：出發點定位與預設起點切換
-   ========================================================================== */
-
-.origin-box {
-  margin: 12px 16px 8px;
-  padding: 11px 12px;
-  border-radius: var(--radius-lg);
-  background: linear-gradient(145deg, #2b1b43, #191329);
-  border: 1px solid var(--border-strong);
-}
-
-.origin-current-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-bottom: 9px;
-}
-
-.origin-pin-badge {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: rgba(59, 130, 246, 0.18);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.origin-pulse-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-origin);
-  border: 2px solid #ffffff;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.32);
-}
-
-.origin-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.origin-label {
-  display: block;
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.2;
-}
-
-.origin-name {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.origin-coords {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
-  background: rgba(9, 14, 28, 0.55);
-  padding: 2px 7px;
-  border-radius: 6px;
-}
-
-.origin-actions-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-  margin-bottom: 8px;
-}
-
-.btn-origin-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-strong);
-  background: rgba(15, 23, 42, 0.78);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.btn-origin-action:hover {
-  background: rgba(59, 130, 246, 0.18);
-  border-color: var(--color-origin-light);
-  color: #ffffff;
-}
-
-.btn-origin-action.is-active,
-.btn-origin-action[aria-pressed="true"] {
-  background: rgba(59, 130, 246, 0.28);
-  border-color: var(--color-origin-light);
-  color: #ffffff;
-  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.35);
-}
-
-.select-wrapper {
-  display: flex;
-  align-items: center;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 0 8px 0 10px;
-}
-
-.select-prefix {
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.preset-select {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 6px 4px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-primary);
-  outline: none;
-}
-
-.preset-select option {
-  background: #0f172a;
-  color: #f8fafc;
-}
-
-.origin-status-msg {
-  margin: 7px 0 0;
-  padding: 6px 9px;
-  border-radius: 8px;
-  font-size: 11.5px;
-  line-height: 1.4;
-  background: rgba(30, 41, 59, 0.85);
-  color: var(--text-secondary);
-  border-left: 3px solid var(--color-origin-light);
-}
-
-.origin-status-msg.is-warn {
-  border-left-color: var(--color-warn);
-  color: #fde68a;
-}
-
-/* ==========================================================================
-   搜尋框、分類膠囊與 21:00–04:00 時間軸控制
+   搜尋框、分類膠囊與 21:00–04:00 單一時間軸控制
    ========================================================================== */
 
 .filter-controls {
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 4px 16px 10px;
+  padding: 10px 16px 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -597,38 +440,6 @@ body[data-basemap="light"] .map-canvas {
   color: #93c5fd;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.time-mode-btns {
-  display: inline-flex;
-  background: rgba(9, 14, 28, 0.72);
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-}
-
-.btn-time-chip {
-  border: 0;
-  background: transparent;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  transition: all 0.15s ease;
-}
-
-.btn-time-chip.is-active {
-  background: var(--color-origin);
-  color: #ffffff;
-}
-
-.time-slider-wrap {
-  transition: opacity 0.18s ease;
-}
-
-.time-slider-wrap.is-anytime {
-  opacity: 0.62;
 }
 
 .time-range-input {
@@ -1064,45 +875,6 @@ body[data-basemap="light"] .map-canvas {
 /* ==========================================================================
    右側地圖浮動控制列、圖例與標記樣式
    ========================================================================== */
-
-.map-pick-banner {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 650;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-radius: var(--radius-pill);
-  background: rgba(30, 64, 175, 0.94);
-  border: 1px solid #93c5fd;
-  box-shadow: var(--shadow-float);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  max-width: calc(100% - 32px);
-}
-
-.pick-banner-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #60a5fa;
-  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.35);
-  flex-shrink: 0;
-}
-
-.btn-cancel-pick {
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  background: rgba(15, 23, 42, 0.45);
-  color: #ffffff;
-  font-size: 11.5px;
-  white-space: nowrap;
-}
 
 .map-top-controls {
   position: absolute;
@@ -1970,13 +1742,12 @@ body[data-basemap="light"] .map-canvas {
     font-size: 16px;
   }
 
-  .origin-box {
-    margin: 8px 12px 6px;
-    padding: 9px 10px;
+  .backend-sync-panel {
+    margin: 8px 12px 0;
   }
 
   .filter-controls {
-    padding: 4px 12px 8px;
+    padding: 8px 12px 8px;
     gap: 7px;
   }
 
@@ -2327,16 +2098,21 @@ body[data-basemap="light"] .map-canvas {
    ========================================================================== */
 
 .backend-sync-panel {
-  margin-top: 8px;
-  padding: 7px 9px;
-  border-radius: 9px;
-  background: rgba(16, 10, 31, 0.78);
-  border: 1px solid var(--border-subtle);
+  margin: 10px 16px 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(24, 15, 42, 0.88);
+  border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+
+.backend-sync-panel--warn {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(48, 34, 22, 0.72);
 }
 
 .backend-sync-badge {
@@ -2347,6 +2123,10 @@ body[data-basemap="light"] .map-canvas {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .backend-sync-badge--granted {

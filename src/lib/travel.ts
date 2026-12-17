@@ -9,7 +9,6 @@ export type TravelMode = 'walking' | 'bicycling' | 'driving' | 'transit';
 export type OriginSource = 'preset' | 'gps' | 'ip' | 'map-pin';
 export type RouteDataSource = 'google' | 'osrm' | 'local';
 export type SortMode = 'distance' | 'rating' | 'late';
-export type TimeFilterMode = 'any' | 'hour';
 export type BasemapMode = 'dark' | 'light';
 
 export interface ActiveOrigin {
@@ -336,6 +335,11 @@ export function formatSyncTimeLabel(isoString: string | null): string {
   }
 }
 
+export function defaultNightHour(): number {
+  const { nightHour } = getCurrentTaipeiClock();
+  return nightHour >= 21 && nightHour <= 28 ? nightHour : 21;
+}
+
 export function getCurrentTaipeiClock(): { text: string; rawHour: number; nightHour: number } {
   try {
     const fmt = new Intl.DateTimeFormat('zh-TW', {
@@ -443,7 +447,6 @@ export function estimateTaipeiTaxiFare(roadKm: number, effectiveHour: number): {
 export function computeTravelEstimates(
   origin: { lat: number; lng: number },
   venue: { lat: number; lng: number },
-  timeMode: TimeFilterMode,
   selectedHour: number,
   activeTravelMode: TravelMode,
   routingOverride: RoutingOverride | null = null,
@@ -467,17 +470,8 @@ export function computeTravelEstimates(
     }
   }
 
-  const clock = getCurrentTaipeiClock();
-  const effectiveHour =
-    timeMode === 'hour'
-      ? selectedHour
-      : clock.nightHour >= 21 && clock.nightHour <= 28
-      ? clock.nightHour
-      : 23;
-
-  const isAfterMidnight =
-    (timeMode === 'hour' && selectedHour >= 24) ||
-    (timeMode === 'any' && clock.rawHour >= 0 && clock.rawHour < 6);
+  const effectiveHour = selectedHour;
+  const isAfterMidnight = effectiveHour >= 24;
 
   const walkMin = Math.max(1, Math.round((roadKm / 4.6) * 60));
   const steps = Math.max(80, Math.round((roadKm * 1315) / 10) * 10);
@@ -818,7 +812,6 @@ export function planMetroTrip(
 export function stationWalkMode(
   station: MetroStation,
   venue: { lat: number; lng: number },
-  timeMode: TimeFilterMode,
   selectedHour: number,
   route: RoutingOverride | null = null,
   trip: MetroTripPlan | null = null,
@@ -827,7 +820,6 @@ export function stationWalkMode(
   const walkEstimate = computeTravelEstimates(
     station,
     venue,
-    timeMode,
     selectedHour,
     'walking',
     route,

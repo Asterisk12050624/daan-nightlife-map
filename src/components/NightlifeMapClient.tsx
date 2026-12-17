@@ -40,6 +40,7 @@ import {
   TILE_PROVIDERS,
   buildLocalFallbackLatLngs,
   computeTravelEstimates,
+  defaultNightHour,
   escapeHtml,
   evaluateVenueOpenState,
   fetchApproximateLocationByIp,
@@ -62,7 +63,6 @@ import {
   type RouteDataSource,
   type RoutingOverride,
   type SortMode,
-  type TimeFilterMode,
   type TravelEstimateResult,
   type TravelMode,
   type VenueOpenState,
@@ -139,7 +139,6 @@ export default function NightlifeMapClient() {
   const [clockText, setClockText] = useState<string>(() => `台北 ${getCurrentTaipeiClock().text}`);
   const [origin, setOriginState] = useState<ActiveOrigin>(createDefaultOrigin);
   const [lastUserLocation, setLastUserLocation] = useState<StoredUserLocation | null>(null);
-  const [isPickingOrigin, setIsPickingOrigin] = useState<boolean>(false);
   const [locatingPhase, setLocatingPhase] = useState<'gps' | 'ip' | null>(null);
   const [originStatus, setOriginStatus] = useState<{ text: string; isWarn: boolean } | null>(null);
 
@@ -147,15 +146,15 @@ export default function NightlifeMapClient() {
   const [backendConsentStatus, setBackendConsentStatus] = useState<LocationConsentStatus>('unset');
   const [backendOffline, setBackendOffline] = useState<boolean>(false);
   const [backendSyncing, setBackendSyncing] = useState<boolean>(false);
+  const [backendExpiredNotice, setBackendExpiredNotice] = useState<boolean>(false);
   const [lastBackendSyncAt, setLastBackendSyncAt] = useState<string | null>(null);
   const [revokingConsent, setRevokingConsent] = useState<boolean>(false);
   const [consentDialogOpen, setConsentDialogOpen] = useState<boolean>(false);
 
-  // 篩選、搜尋、時間軸與排序
+  // 篩選、搜尋、單一深夜時間軸與排序
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [keyword, setKeyword] = useState<string>('');
-  const [timeMode, setTimeMode] = useState<TimeFilterMode>('any');
-  const [selectedHour, setSelectedHour] = useState<number>(23);
+  const [selectedHour, setSelectedHour] = useState<number>(() => defaultNightHour());
   const [sortBy, setSortBy] = useState<SortMode>('distance');
 
   // 選中場所、路線、YouBike 圖層與視角控制
@@ -217,8 +216,6 @@ export default function NightlifeMapClient() {
 
   const originRef = useRef<ActiveOrigin>(origin);
   originRef.current = origin;
-  const isPickingOriginRef = useRef<boolean>(isPickingOrigin);
-  isPickingOriginRef.current = isPickingOrigin;
   const selectedVenueIdRef = useRef<string | null>(selectedVenueId);
   selectedVenueIdRef.current = selectedVenueId;
   const activeTravelModeRef = useRef<TravelMode>(activeTravelMode);
@@ -404,12 +401,13 @@ export default function NightlifeMapClient() {
       clearPendingBackendSync();
       backendConsentRef.current = 'unset';
       setBackendConsentStatus('unset');
+      setBackendExpiredNotice(true);
       setLastBackendSyncAt(null);
       setOriginStatus({
-        text: '後端定位授權已過期或失效，已停止背景追蹤；點擊「使用目前位置」即可重新同意授權。',
+        text: t(localeRef.current, 'backendExpired'),
         isWarn: true,
       });
-      showToast('🔒 後端定位授權已失效，請重新授權定位');
+      showToast(`🔒 ${t(localeRef.current, 'backendExpired')}`);
       return;
     }
 
@@ -580,6 +578,7 @@ export default function NightlifeMapClient() {
           if (consentRes.ok && consentRes.status === 'granted') {
             backendConsentRef.current = 'granted';
             setBackendConsentStatus('granted');
+            setBackendExpiredNotice(false);
             setBackendOffline(false);
             void flushBackendLocationSync();
           } else {
@@ -775,7 +774,7 @@ export default function NightlifeMapClient() {
 
   const handleDeclineLocationConsent = useCallback(() => {
     setConsentDialogOpen(false);
-    showToast(`🚇 已先以「${originRef.current.name}」為起點，隨時可按左側「使用目前位置」啟用定位`);
+    showToast(`🚇 已先以「${originRef.current.name}」為起點，隨時可點擊地圖上的「我的位置」啟用定位`);
   }, [showToast]);
 
   const handleRevokeLocationConsent = useCallback(async () => {
@@ -788,6 +787,7 @@ export default function NightlifeMapClient() {
 
     backendConsentRef.current = 'revoked';
     setBackendConsentStatus('revoked');
+    setBackendExpiredNotice(false);
     setLastBackendSyncAt(null);
     setLastUserLocation(null);
     setBackendOffline(!res.ok);
@@ -813,29 +813,16 @@ export default function NightlifeMapClient() {
 
   const { processedVenues, categoryCounts, timeAndSearchVenues } = useMemo(() => {
     const matched: ProcessedVenueItem[] = [];
-    const clock = getCurrentTaipeiClock();
 
     for (const venue of DAAN_VENUES) {
       if (!matchesVenueKeyword(venue, keyword, locale)) continue;
 
-      let openState: VenueOpenState;
-      if (timeMode === 'hour') {
-        openState = evaluateVenueOpenState(venue, selectedHour, locale);
-        if (!openState.isOpen) continue;
-      } else if (clock.nightHour >= 21 && clock.nightHour <= 28) {
-        openState = evaluateVenueOpenState(venue, clock.nightHour, locale);
-      } else {
-        openState = {
-          isOpen: true,
-          isClosingSoon: false,
-          badgeText: t(locale, venue.is24Hours ? 'allDay' : 'open'),
-        };
-      }
+      const openState = evaluateVenueOpenState(venue, selectedHour, locale);
+      if (!openState.isOpen) continue;
 
       const travel = computeTravelEstimates(
         origin,
         venue,
-        timeMode,
         selectedHour,
         activeTravelMode,
         null,
@@ -884,7 +871,7 @@ export default function NightlifeMapClient() {
       categoryCounts: counts,
       timeAndSearchVenues: matched,
     };
-  }, [activeTravelMode, category, keyword, locale, origin, selectedHour, sortBy, timeMode]);
+  }, [activeTravelMode, category, keyword, locale, origin, selectedHour, sortBy]);
 
   const selectedVenue = useMemo(
     () => (selectedVenueId ? DAAN_VENUES.find((v) => v.id === selectedVenueId) ?? null : null),
@@ -903,7 +890,6 @@ export default function NightlifeMapClient() {
     const travel = computeTravelEstimates(
       origin,
       selectedVenue,
-      timeMode,
       selectedHour,
       activeTravelMode,
       isStationWalk ? null : activeRoutingOverride,
@@ -913,7 +899,6 @@ export default function NightlifeMapClient() {
       travel.modes.transit = stationWalkMode(
         selectedMetroTrip.end,
         selectedVenue,
-        timeMode,
         selectedHour,
         isStationWalk ? activeRoutingOverride : null,
         selectedMetroTrip,
@@ -930,22 +915,12 @@ export default function NightlifeMapClient() {
     selectedHour,
     selectedMetroTrip,
     selectedVenue,
-    timeMode,
   ]);
 
   const selectedVenueOpenState = useMemo(() => {
     if (!selectedVenue) return null;
-    const clock = getCurrentTaipeiClock();
-    const evalHour = timeMode === 'hour' ? selectedHour : clock.nightHour;
-    if (timeMode === 'hour' || (evalHour >= 21 && evalHour <= 28)) {
-      return evaluateVenueOpenState(selectedVenue, evalHour, locale);
-    }
-    return {
-      isOpen: true,
-      isClosingSoon: false,
-      badgeText: t(locale, selectedVenue.is24Hours ? 'allDay' : 'open'),
-    };
-  }, [locale, selectedHour, selectedVenue, timeMode]);
+    return evaluateVenueOpenState(selectedVenue, selectedHour, locale);
+  }, [locale, selectedHour, selectedVenue]);
 
   /* ========================================================================
      8. Leaflet 地圖生命週期、標記同步與短距離路線膠囊防重疊繪製
@@ -1151,29 +1126,6 @@ export default function NightlifeMapClient() {
       }
     });
 
-    map.on('click', (e: L.LeafletMouseEvent) => {
-      if (!isPickingOriginRef.current) return;
-      const { lat, lng } = e.latlng;
-      const nearHint = findNearestPresetNote(lat, lng, DAAN_PRESET_ORIGINS);
-      updateOrigin(
-        {
-          id: 'custom-map-pin',
-          name: nearHint ? `自訂地圖起點（${nearHint}）` : '自訂地圖點擊位置',
-          lat,
-          lng,
-          source: 'map-pin',
-          accuracy: null,
-        },
-        { fly: false, syncBackend: backendConsentRef.current === 'granted' }
-      );
-      setIsPickingOrigin(false);
-      setOriginStatus({
-        text: `已將出發點設為地圖點擊位置 (${lat.toFixed(4)}, ${lng.toFixed(4)})，已重算所有場所時間！`,
-        isWarn: false,
-      });
-      showToast('📌 已更新地圖自訂出發點，到達時間已同步重算');
-    });
-
     const handleResize = () => map.invalidateSize();
     const handlePageHide = () => {
       stopGeoWatch();
@@ -1203,9 +1155,7 @@ export default function NightlifeMapClient() {
     clearPendingBackendSync,
     ensureTileProviderForCoords,
     mountTileProvider,
-    showToast,
     stopGeoWatch,
-    updateOrigin,
   ]);
 
   // 同步 6 語系持久化、html lang 與頁面標題
@@ -1243,7 +1193,7 @@ export default function NightlifeMapClient() {
 
     const handleCancel = () => {
       setConsentDialogOpen(false);
-      showToast(`🚇 已維持預設起點「${originRef.current.name}」，可隨時點擊左側重新定位`);
+      showToast(`🚇 已維持預設起點「${originRef.current.name}」，隨時可點擊地圖上的「我的位置」啟用定位`);
     };
     dlg.addEventListener('cancel', handleCancel);
 
@@ -1341,9 +1291,35 @@ export default function NightlifeMapClient() {
       } else {
         backendConsentRef.current = statusRes.status;
         setBackendConsentStatus(statusRes.status);
+        if (statusRes.status === 'revoked') {
+          // 尊重使用者先前主動撤回的授權決定，維持預設起點並不重複彈窗
+          return;
+        }
       }
-      // 未授權（unset）、已撤回（revoked）或離線時，開啟網站主動彈出定位授權徵詢視窗
-      setConsentDialogOpen(true);
+
+      // 查詢瀏覽器既有定位權限：已授權時直接定位、已拒絕則靜默維持預設起點、首次才顯示授權彈窗
+      let browserPermState: PermissionState | undefined;
+      try {
+        if (
+          typeof navigator !== 'undefined' &&
+          navigator.permissions &&
+          typeof navigator.permissions.query === 'function'
+        ) {
+          const permission = await navigator.permissions.query({
+            name: 'geolocation' as PermissionName,
+          });
+          if (cancelled) return;
+          browserPermState = permission.state;
+        }
+      } catch {
+        // 不支援 Permissions API 的瀏覽器改以定位徵詢彈窗引導
+      }
+
+      if (browserPermState === 'granted') {
+        startDeviceGeolocation({ ensureBackendConsent: false });
+      } else if (browserPermState !== 'denied') {
+        setConsentDialogOpen(true);
+      }
     };
 
     void hydrateBackendConsent();
@@ -1352,7 +1328,7 @@ export default function NightlifeMapClient() {
       cancelled = true;
       controller.abort();
     };
-  }, [focusMapForLocatedOrigin, startGeoWatch, updateOrigin]);
+  }, [focusMapForLocatedOrigin, startDeviceGeolocation, startGeoWatch, updateOrigin]);
 
   // 同步使用者起點脈衝藍點、常駐標籤與真實 GPS 精準度半徑圈 (L.circle)
   useEffect(() => {
@@ -1552,7 +1528,6 @@ export default function NightlifeMapClient() {
     const localTravel = computeTravelEstimates(
       originSnap,
       selectedVenue,
-      timeMode,
       selectedHour,
       activeTravelMode,
       null,
@@ -1562,7 +1537,6 @@ export default function NightlifeMapClient() {
       localTravel.modes.transit = stationWalkMode(
         station,
         selectedVenue,
-        timeMode,
         selectedHour,
         null,
         trip,
@@ -1629,7 +1603,6 @@ export default function NightlifeMapClient() {
       const updatedTravel = computeTravelEstimates(
         originSnap,
         selectedVenue,
-        timeMode,
         selectedHour,
         activeTravelMode,
         station ? null : override,
@@ -1639,7 +1612,6 @@ export default function NightlifeMapClient() {
         updatedTravel.modes.transit = stationWalkMode(
           station,
           selectedVenue,
-          timeMode,
           selectedHour,
           override,
           trip,
@@ -1672,7 +1644,6 @@ export default function NightlifeMapClient() {
     origin.lng,
     selectedHour,
     selectedVenue,
-    timeMode,
   ]);
 
   // 深夜推薦轉盤重置、原生 <dialog> 同步與計時器卸載清理
@@ -1746,27 +1717,25 @@ export default function NightlifeMapClient() {
     };
   }, []);
 
-  // Esc 鍵關閉選點模式或詳情卡
+  // Esc 鍵關閉詳情卡
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (consentDialogOpen || rouletteOpen) return;
-      if (isPickingOrigin) {
-        setIsPickingOrigin(false);
-      } else if (selectedVenueId) {
+      if (selectedVenueId) {
         setSelectedVenueId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [consentDialogOpen, isPickingOrigin, rouletteOpen, selectedVenueId]);
+  }, [consentDialogOpen, rouletteOpen, selectedVenueId]);
 
   /* ========================================================================
      9. 工具列操作處理器
      ======================================================================== */
 
   const handleFocusMyLocation = useCallback(() => {
-    if (lastUserLocation) {
+    if (lastUserLocation && !backendExpiredNotice) {
       if (originRef.current.source !== lastUserLocation.source) {
         updateOrigin(
           {
@@ -1789,7 +1758,14 @@ export default function NightlifeMapClient() {
       return;
     }
     startDeviceGeolocation({ ensureBackendConsent: true });
-  }, [focusMapForLocatedOrigin, lastUserLocation, startDeviceGeolocation, startGeoWatch, updateOrigin]);
+  }, [
+    backendExpiredNotice,
+    focusMapForLocatedOrigin,
+    lastUserLocation,
+    startDeviceGeolocation,
+    startGeoWatch,
+    updateOrigin,
+  ]);
 
   const handleResetView = useCallback(() => {
     ensureTileProviderForCoords(DAAN_MAP_CENTER[0], DAAN_MAP_CENTER[1]);
@@ -1811,7 +1787,7 @@ export default function NightlifeMapClient() {
   const handleResetAllFilters = useCallback(() => {
     setCategory('all');
     setKeyword('');
-    setTimeMode('any');
+    setSelectedHour(defaultNightHour());
     setSortBy('distance');
   }, []);
 
@@ -2041,6 +2017,12 @@ export default function NightlifeMapClient() {
      ======================================================================== */
 
   const backendBadgeInfo = useMemo(() => {
+    if (backendExpiredNotice && backendConsentStatus !== 'granted') {
+      return {
+        cls: 'backend-sync-badge--offline',
+        text: `🔒 ${t(locale, 'backendExpired')}`,
+      };
+    }
     if (backendOffline) {
       return {
         cls: 'backend-sync-badge--offline',
@@ -2053,25 +2035,20 @@ export default function NightlifeMapClient() {
         text: `🔄 ${t(locale, 'backendSyncing')}`,
       };
     }
-    if (backendConsentStatus === 'granted') {
-      return {
-        cls: 'backend-sync-badge--granted',
-        text: lastBackendSyncAt
-          ? `🟢 ${t(locale, 'backendSynced', { time: formatSyncTimeLabel(lastBackendSyncAt) })}`
-          : `🟢 ${t(locale, 'backendGranted')}`,
-      };
-    }
-    if (backendConsentStatus === 'revoked') {
-      return {
-        cls: 'backend-sync-badge--revoked',
-        text: `🔒 ${t(locale, 'backendRevoked')}`,
-      };
-    }
     return {
-      cls: 'backend-sync-badge--unset',
-      text: `⚪ ${t(locale, 'backendUnset')}`,
+      cls: 'backend-sync-badge--granted',
+      text: lastBackendSyncAt
+        ? `🟢 ${t(locale, 'backendSynced', { time: formatSyncTimeLabel(lastBackendSyncAt) })}`
+        : `🟢 ${t(locale, 'backendGranted')}`,
     };
-  }, [backendConsentStatus, backendOffline, backendSyncing, lastBackendSyncAt, locale]);
+  }, [
+    backendConsentStatus,
+    backendExpiredNotice,
+    backendOffline,
+    backendSyncing,
+    lastBackendSyncAt,
+    locale,
+  ]);
 
   const activeModeObj = selectedVenueTravel ? selectedVenueTravel.modes[activeTravelMode] : null;
   const sourceBadgeMeta =
@@ -2081,18 +2058,19 @@ export default function NightlifeMapClient() {
       ? { cls: 'route-source-badge--osrm', label: `OSRM · ${t(locale, 'road')}` }
       : { cls: 'route-source-badge--local', label: t(locale, 'estimate') };
 
-  const locateBtnText =
+  const myLocationBtnText =
     locatingPhase === 'ip'
       ? t(locale, 'locatingIp')
       : locatingPhase === 'gps'
       ? t(locale, 'locating')
-      : t(locale, 'locate');
+      : t(locale, 'myLocation');
 
   const localizedOriginName = stationName(locale, origin.name);
   const consentDeclineLabel =
     locale === 'zh-Hant'
       ? `暫不使用（先用${origin.name.replace(/（.*?）|\(.*?\)/g, '').trim() || '捷運忠孝復興站'}）`
       : t(locale, 'consentNo');
+  const showBackendSyncPill = backendConsentStatus === 'granted' || backendExpiredNotice;
 
   return (
     <>
@@ -2150,99 +2128,21 @@ export default function NightlifeMapClient() {
             </div>
           </header>
 
-          {/* 出發點定位、後端同步狀態與一鍵撤回授權 */}
-          <section className="origin-box" aria-label={t(locale, 'origin')}>
-            <div className="origin-current-row">
-              <div className="origin-pin-badge" aria-hidden="true">
-                <span className="origin-pulse-dot" />
-              </div>
-              <div className="origin-info">
-                <span className="origin-label">{t(locale, 'origin')}</span>
-                <strong className="origin-name" id="currentOriginName">
-                  {localizedOriginName}
-                </strong>
-              </div>
-              <span className="origin-coords" id="currentOriginCoords">
-                {origin.lat.toFixed(4)}, {origin.lng.toFixed(4)}
-              </span>
-            </div>
+          <p className="sr-only" id="originStatusMsg" role="status" aria-live="polite">
+            {originStatus?.text ?? ''}
+          </p>
 
-            <div className="origin-actions-row">
-              <button
-                type="button"
-                className="btn-origin-action"
-                id="btnLocateMe"
-                disabled={locatingPhase !== null}
-                onClick={() => startDeviceGeolocation({ ensureBackendConsent: true })}
-                title={t(locale, 'locate')}
-              >
-                <span aria-hidden="true">📍</span>
-                <span>{locateBtnText}</span>
-              </button>
-              <button
-                type="button"
-                className={`btn-origin-action ${isPickingOrigin ? 'is-active' : ''}`}
-                id="btnPickOnMap"
-                aria-pressed={isPickingOrigin}
-                onClick={() => {
-                  const next = !isPickingOrigin;
-                  setIsPickingOrigin(next);
-                  if (next && window.innerWidth <= 960 && mobileView === 'list') {
-                    setMobileView('map');
-                  }
-                }}
-                title={t(locale, 'pick')}
-              >
-                <span aria-hidden="true">📌</span>
-                <span>{isPickingOrigin ? t(locale, 'pickActive') : t(locale, 'pick')}</span>
-              </button>
-            </div>
-
-            <div className="origin-preset-row">
-              <label htmlFor="presetOriginSelect" className="sr-only">
-                {t(locale, 'preset')}
-              </label>
-              <div className="select-wrapper">
-                <span className="select-prefix" aria-hidden="true">
-                  {t(locale, 'preset')}：
-                </span>
-                <select
-                  id="presetOriginSelect"
-                  className="preset-select"
-                  aria-label={t(locale, 'preset')}
-                  value={origin.source === 'preset' ? origin.id : ''}
-                  onChange={(e) => {
-                    const chosen = DAAN_PRESET_ORIGINS.find((p) => p.id === e.target.value);
-                    if (!chosen) return;
-                    setIsPickingOrigin(false);
-                    setOriginStatus(null);
-                    updateOrigin(
-                      {
-                        id: chosen.id,
-                        name: chosen.name,
-                        lat: chosen.lat,
-                        lng: chosen.lng,
-                        source: 'preset',
-                        accuracy: null,
-                      },
-                      { fly: true, syncBackend: false }
-                    );
-                    showToast(t(locale, 'from', { station: stationName(locale, chosen.name) }));
-                  }}
-                >
-                  <option value="">— {t(locale, 'preset')} —</option>
-                  {DAAN_PRESET_ORIGINS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {stationName(locale, p.name)}
-                      {locale === 'zh-Hant' ? ` · ${p.area}` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* 後端定位存取權狀態列 ＋ 一鍵撤回定位授權 */}
-            <div className="backend-sync-panel" id="backendSyncPanel" aria-live="polite">
+          {/* 極簡後端定位存取權單行膠囊：僅於已授權或過期提醒時顯示，未授權時不佔任何空間 */}
+          {showBackendSyncPill ? (
+            <div
+              className={`backend-sync-panel ${
+                backendExpiredNotice && backendConsentStatus !== 'granted'
+                  ? 'backend-sync-panel--warn'
+                  : ''
+              }`}
+              id="backendSyncPanel"
+              aria-live="polite"
+            >
               <span className={`backend-sync-badge ${backendBadgeInfo.cls}`}>
                 {backendBadgeInfo.text}
               </span>
@@ -2259,19 +2159,9 @@ export default function NightlifeMapClient() {
                 </button>
               ) : null}
             </div>
+          ) : null}
 
-            {originStatus ? (
-              <p
-                className={`origin-status-msg ${originStatus.isWarn ? 'is-warn' : ''}`}
-                role="status"
-                aria-live="polite"
-              >
-                {originStatus.text}
-              </p>
-            ) : null}
-          </section>
-
-          {/* 搜尋、分類與 21:00–04:00 時間軸控制 */}
+          {/* 搜尋、分類與 21:00–04:00 單一時間軸控制 */}
           <search className="filter-controls" aria-label={t(locale, 'search')}>
             <div className="search-input-wrap">
               <svg
@@ -2338,71 +2228,36 @@ export default function NightlifeMapClient() {
             <div className="time-filter-card">
               <div className="time-card-header">
                 <div className="time-title-wrap">
+                  <span aria-hidden="true">🕘</span>
                   <span>{t(locale, 'hours')}</span>
-                  <strong className="time-current-badge">
-                    {timeMode === 'hour'
-                      ? `${formatHourLabel(selectedHour)} · ${t(locale, 'open')}`
-                      : `${t(locale, 'anytime')} (21:00–04:00)`}
-                  </strong>
-                </div>
-                <div className="time-mode-btns">
-                  <button
-                    type="button"
-                    className={`btn-time-chip ${timeMode === 'any' ? 'is-active' : ''}`}
-                    onClick={() => setTimeMode('any')}
-                  >
-                    {t(locale, 'anytime')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn-time-chip ${timeMode === 'hour' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      const clk = getCurrentTaipeiClock();
-                      if (clk.nightHour >= 21 && clk.nightHour <= 28) {
-                        setSelectedHour(clk.nightHour);
-                      }
-                      setTimeMode('hour');
-                    }}
-                  >
-                    {t(locale, 'specific')}
-                  </button>
+                  <strong className="time-current-badge">{formatHourLabel(selectedHour)}</strong>
                 </div>
               </div>
 
-              <div className={`time-slider-wrap ${timeMode === 'any' ? 'is-anytime' : ''}`}>
-                <input
-                  type="range"
-                  className="time-range-input"
-                  min={21}
-                  max={28}
-                  step={1}
-                  value={selectedHour}
-                  onChange={(e) => {
-                    setTimeMode('hour');
-                    setSelectedHour(Number(e.target.value));
-                  }}
-                  aria-label={t(locale, 'hours')}
-                />
-                <div className="time-ticks" role="group" aria-label={t(locale, 'specific')}>
-                  {TIME_TICKS.map((hour) => (
-                    <button
-                      key={hour}
-                      type="button"
-                      className={`time-tick ${
-                        timeMode === 'hour' && selectedHour === hour ? 'is-selected' : ''
-                      }`}
-                      onClick={() => {
-                        setTimeMode('hour');
-                        setSelectedHour(hour);
-                      }}
-                    >
-                      {formatHourLabel(hour)}
-                    </button>
-                  ))}
-                </div>
+              <input
+                type="range"
+                className="time-range-input"
+                min={21}
+                max={28}
+                step={1}
+                value={selectedHour}
+                onChange={(e) => setSelectedHour(Number(e.target.value))}
+                aria-label={t(locale, 'hours')}
+              />
+              <div className="time-ticks" role="group" aria-label={t(locale, 'specific')}>
+                {TIME_TICKS.map((hour) => (
+                  <button
+                    key={hour}
+                    type="button"
+                    className={`time-tick ${selectedHour === hour ? 'is-selected' : ''}`}
+                    onClick={() => setSelectedHour(hour)}
+                  >
+                    {formatHourLabel(hour)}
+                  </button>
+                ))}
               </div>
 
-              {timeMode === 'hour' && selectedHour >= 24 ? (
+              {selectedHour >= 24 ? (
                 <div className="time-transit-notice">
                   <span>{t(locale, 'midnight')}</span>
                 </div>
@@ -2539,25 +2394,7 @@ export default function NightlifeMapClient() {
 
         {/* 右側全螢幕互動地圖區 */}
         <main className="map-stage" aria-label={t(locale, 'map')}>
-          <div
-            ref={mapContainerRef}
-            id="nightlifeMap"
-            className={`map-canvas ${isPickingOrigin ? 'is-picking-origin' : ''}`}
-          />
-
-          {isPickingOrigin ? (
-            <div className="map-pick-banner" role="status" aria-live="polite">
-              <span className="pick-banner-dot" aria-hidden="true" />
-              <span>{t(locale, 'pickBanner')}</span>
-              <button
-                type="button"
-                className="btn-cancel-pick"
-                onClick={() => setIsPickingOrigin(false)}
-              >
-                {t(locale, 'cancelEsc')}
-              </button>
-            </div>
-          ) : null}
+          <div ref={mapContainerRef} id="nightlifeMap" className="map-canvas" />
 
           {/* 右上角浮動地圖工具列 */}
           <div className="map-top-controls">
@@ -2572,10 +2409,11 @@ export default function NightlifeMapClient() {
               type="button"
               className={`map-ctrl-btn ${lastUserLocation ? 'is-located' : ''}`}
               id="btnFocusMyLocation"
+              disabled={locatingPhase !== null}
               onClick={handleFocusMyLocation}
               title={t(locale, 'locate')}
             >
-              <span>{t(locale, 'myLocation')}</span>
+              <span>{myLocationBtnText}</span>
             </button>
             <button
               type="button"
