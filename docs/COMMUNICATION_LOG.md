@@ -253,16 +253,33 @@
 - 用分鐘比較預估抵達時刻與店家表定營業時間，納入可解析的固定公休、延長時段和最後點餐。靜態版提供 Next.js 行程入口。
 - 通過 TypeScript 檢查，並驗證兩種行程、跨午夜、半點打烊、固定公休、週末延長與最後點餐。
 
+## 2026-12-17｜今晚兩站隨機抽籤
+
+- 選擇行程後，從符合抵達營業時間的店家組合中隨機抽選。有多組時可再抽，避開目前這一組。
+- 依行程顯示小任務，支援六種語言。
+- 通過 TypeScript 檢查，並使用現有店家資料驗證兩類候選、抵達時間和跨午夜打烊篩選。
+
+## 2026-12-17｜自訂兩站行程停留時間
+
+- 第一站停留時間預設 90 分鐘，可選 15 至 240 分鐘，每 15 分鐘一級。變更後重新檢查第一站能否停留到預定離開時刻，以及第二站抵達時是否營業。
+- 通過 TypeScript 檢查，驗證預設值、延長停留後的抵達時刻、跨午夜以及第二站打烊篩選。
+
+## 2026-12-17｜出發時間與私人意見箱
+
+- 「今晚兩站」可設定出發時、分，跨午夜依同一晚的營業時間計算，並保留第一站停留時間設定。
+- 意見箱位於 /feedback。訪客可匿名提交類別與內容，團隊透過 /feedback?admin 登入查看，並匯出可用 Excel 開啟的 CSV。意見保存在私人 Redis。
+- 部署時設定 FEEDBACK_REDIS_URL、FEEDBACK_REDIS_TOKEN 與 FEEDBACK_ADMIN_PASSWORD（至少 24 字元，建議用隨機值）。設定完成前不顯示投稿入口。後台帳號為 admin，僅在 HTTPS 上使用。
+- 通過型別檢查，以及分鐘抵達、打烊邊界、匿名投稿、未授權存取、後台 HTML 跳脫與 CSV 公式防護測試。儲存測試使用模擬服務。
 
 ---
 
-## 階段 15：線上全流程操作檢核與 7 項 QA 修繕（2026-12-17）
+## 階段 15：線上全流程操作檢核、7 項 QA 修繕與協作者最新功能合併（2026-12-17）
 
 - **實測結果**：於瀏覽器對 `https://daan-nightlife-map.vercel.app/` 進行全流程互動檢核，確認 Console 0 錯誤、HTTP 0 失敗、`/api/youbike` 成功載入大安區 218 站，並找出 7 項可優化之操作與多語細節。
 - **Phase 12-1（執行者 B，`fix(phase-12/routing)`）**：
   - `src/lib/travel.ts`：短距離（`< 0.75km` / 步行路程 `< 0.9km` 或步行更快）自動建議直接步行，避免短距繞行雙線捷運。
-  - `src/lib/two-stops.ts`：兩站間步行優先上限 `15 分鐘`（次選 `25 分鐘`）並依總步行順暢度與評分排序。
+  - `src/lib/two-stops.ts`：結合協作者的 `listTwoStops`（支援自訂出發分鐘與第一站停留時間供隨機重抽），並加上兩站步行優先上限 `15 分鐘`（次選 `25 分鐘`）排序。
   - `src/lib/i18n.ts`：修復英文 `1 stop` 單複數、日文 YouBike 殘留英文、英／日文簡介缺主詞自動補上店名與頁首城市名 6 語化。
 - **Phase 12-2（執行者 B，`fix(phase-12/ui)`）**：
-  - `src/components/NightlifeMapClient.tsx`、`src/app/globals.css`：桌面版 `flyToBounds` 扣除右側詳情卡寬度（`paddingBottomRight: [445, 64]`）防遮擋、兩站店名改為可點擊跳轉地圖並自動精簡彈窗高度、瀏覽器已授權但後端未授權時提供一鍵後端同步膠囊、分離一般 OSRM 與捷運出站步行避免切換估算跳動、底部 Google Maps 導航鈕改 `position: sticky` 不裁切、以及轉盤開窗即預覽 6 間候選店名。
-- **Phase 12-3（管理者，`docs(phase-12/log)`）**：通過 `npm run typecheck`（0 錯誤）與 `npm run build`（1.15s 零警告），標記 **`v2.7-qa-polish`** 推送至 GitHub `main`，觸發 Vercel 自動更新線上網站。
+  - `src/components/NightlifeMapClient.tsx`、`src/app/globals.css`：桌面版 `flyToBounds` 扣除右側詳情卡寬度（`paddingBottomRight: [445, 64]`）防遮擋、兩站店名改為可點擊跳轉地圖並保留自訂出發時間／停留時間／再抽一次與 `feedbackEnabled` 入口、瀏覽器已授權但後端未授權時提供一鍵後端同步膠囊、分離一般 OSRM 與捷運出站步行避免切換估算跳動、底部 Google Maps 導航鈕改 `position: sticky` 不裁切、以及轉盤開窗即預覽 6 間候選店名。
+- **Phase 12-3（管理者）**：合併協作者最新 11 筆提交（`6aeb4b5`）與 7 項 QA 修繕，通過 `npm run typecheck` 與 `npm run build` 零錯誤驗證後推送至 GitHub `main`（Tag `v2.7.1-qa-merged`），觸發 Vercel 自動更新線上網站。

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { formatPlanTime, nightWeekday, planTwoStops, type TwoStopMood } from '../lib/two-stops';
+import { formatPlanTime, nightWeekday, listTwoStopPlans, type TwoStopMood } from '../lib/two-stops';
 import {
   DAAN_PRESET_ORIGINS,
   DAAN_VENUES,
@@ -131,7 +131,7 @@ function createDefaultOrigin(): ActiveOrigin {
   };
 }
 
-export default function NightlifeMapClient() {
+export default function NightlifeMapClient({ feedbackEnabled }: { feedbackEnabled: boolean }) {
   /* ========================================================================
      1. 核心 UI、篩選、起點與後端定位授權狀態
      ======================================================================== */
@@ -184,6 +184,9 @@ export default function NightlifeMapClient() {
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
   const [twoStopsMood, setTwoStopsMood] = useState<TwoStopMood | null>(null);
+  const [twoStopsDeparture, setTwoStopsDeparture] = useState<string | null>(null);
+  const [twoStopsStay, setTwoStopsStay] = useState(90);
+  const [twoStopsIndex, setTwoStopsIndex] = useState(0);
   const [twoStopsOpen, setTwoStopsOpen] = useState(false);
   useEffect(() => {
     if (window.location.hash === '#two-stops') {
@@ -1891,12 +1894,59 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
-  const twoStopsPlan = useMemo(
+  const departureTime = twoStopsDeparture ?? formatPlanTime(selectedHour * 60);
+  const [departureHour, departureMinute] = departureTime.split(':').map(Number);
+  const departureMinutes =
+    ((Number.isFinite(departureHour) ? departureHour : selectedHour) < 5
+      ? (Number.isFinite(departureHour) ? departureHour : selectedHour) + 24
+      : Number.isFinite(departureHour)
+      ? departureHour
+      : selectedHour) *
+      60 +
+    (Number.isFinite(departureMinute) ? departureMinute : 0);
+
+  const twoStopsPlans = useMemo(
     () =>
       twoStopsMood
-        ? planTwoStops(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday())
-        : null,
-    [origin, selectedHour, twoStopsMood]
+        ? listTwoStopPlans(
+            DAAN_VENUES,
+            origin,
+            departureMinutes,
+            twoStopsMood,
+            nightWeekday(),
+            twoStopsStay
+          )
+        : [],
+    [departureMinutes, origin, twoStopsMood, twoStopsStay]
+  );
+
+  const twoStopsPlan =
+    twoStopsPlans.length > 0 ? twoStopsPlans[twoStopsIndex % twoStopsPlans.length] ?? null : null;
+
+  const drawTwoStops = useCallback(
+    (mood: TwoStopMood) => {
+      const sameMood = mood === twoStopsMood;
+      const count = sameMood
+        ? twoStopsPlans.length
+        : listTwoStopPlans(
+            DAAN_VENUES,
+            origin,
+            departureMinutes,
+            mood,
+            nightWeekday(),
+            twoStopsStay
+          ).length;
+      if (count === 0) {
+        setTwoStopsIndex(0);
+      } else if (sameMood && count > 1) {
+        const offset = 1 + Math.floor(Math.random() * (count - 1));
+        setTwoStopsIndex((prev) => (prev + offset) % count);
+      } else {
+        setTwoStopsIndex(Math.floor(Math.random() * count));
+      }
+      setTwoStopsMood(mood);
+    },
+    [departureMinutes, origin, twoStopsMood, twoStopsPlans.length, twoStopsStay]
   );
 
   // 開啟轉盤尚未旋轉前即預載最多 6 間候選店名至扇形區塊（告別空白 3 色塊）
@@ -2454,6 +2504,7 @@ export default function NightlifeMapClient() {
             >
               {t(locale, 'wheelTitle')}
             </button>
+            {feedbackEnabled && <a className="map-ctrl-btn" href="/feedback">{t(locale, 'feedbackBox')}</a>}
             <div className="result-summary">
               <strong>{processedVenues.length}</strong> {t(locale, 'results')}
             </div>
@@ -3045,11 +3096,57 @@ export default function NightlifeMapClient() {
                 type="button"
                 className="map-ctrl-btn"
                 aria-pressed={twoStopsMood === mood}
-                onClick={() => setTwoStopsMood(mood)}
+                onClick={() => drawTwoStops(mood)}
               >
                 {t(locale, mood)}
               </button>
             ))}
+          </div>
+          <div className="roulette-choices">
+            <label htmlFor="twoStopsDeparture">{t(locale, 'twoStopsDeparture')}</label>
+            <input
+              id="twoStopsDeparture"
+              className="map-ctrl-btn"
+              type="time"
+              value={departureTime}
+              onChange={(event) => setTwoStopsDeparture(event.currentTarget.value || null)}
+            />
+            <label htmlFor="twoStopsStay">{t(locale, 'twoStopsStay')}</label>
+            <select
+              id="twoStopsStay"
+              className="map-ctrl-btn"
+              value={twoStopsStay}
+              onChange={(event) => {
+                const stay = Number(event.currentTarget.value);
+                setTwoStopsStay(stay);
+                if (!twoStopsMood) return;
+                const options = listTwoStopPlans(
+                  DAAN_VENUES,
+                  origin,
+                  departureMinutes,
+                  twoStopsMood,
+                  nightWeekday(),
+                  stay
+                );
+                const current = options.findIndex(
+                  ({ first, second }) =>
+                    first.id === twoStopsPlan?.first.id && second.id === twoStopsPlan?.second.id
+                );
+                setTwoStopsIndex(
+                  current >= 0
+                    ? current
+                    : options.length > 0
+                    ? Math.floor(Math.random() * options.length)
+                    : 0
+                );
+              }}
+            >
+              {Array.from({ length: 16 }, (_, index) => (index + 1) * 15).map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {t(locale, 'twoStopsDuration', { minutes })}
+                </option>
+              ))}
+            </select>
           </div>
           {twoStopsMood ? (
             <div className="roulette-result two-stops-result" aria-live="polite">
@@ -3088,7 +3185,19 @@ export default function NightlifeMapClient() {
                   <p>
                     {t(locale, 'twoStopsOpen')} · {venueText(locale, twoStopsPlan.second, 'hoursText')}
                   </p>
+                  <p>
+                    {t(locale, twoStopsMood === 'eatSing' ? 'twoStopsSingTip' : 'twoStopsSupperTip')}
+                  </p>
                   <p className="two-stops-footnote">{t(locale, 'twoStopsNote')}</p>
+                  {twoStopsPlans.length > 1 ? (
+                    <button
+                      type="button"
+                      className="map-ctrl-btn roulette-spin"
+                      onClick={() => drawTwoStops(twoStopsMood)}
+                    >
+                      {t(locale, 'twoStopsReroll')}
+                    </button>
+                  ) : null}
                 </>
               ) : (
                 <p>{t(locale, 'twoStopsEmpty')}</p>
