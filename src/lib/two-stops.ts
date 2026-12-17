@@ -4,8 +4,8 @@ import { DAAN_GRID_DETOUR_FACTOR, haversineKm } from './travel';
 export type TwoStopMood = 'eatSing' | 'drinkEat';
 type Point = { lat: number; lng: number };
 const plans = {
-  eatSing: { first: 'supper', second: 'ktv', stay: 45 },
-  drinkEat: { first: 'bar', second: 'supper', stay: 60 },
+  eatSing: { first: 'supper', second: 'ktv' },
+  drinkEat: { first: 'bar', second: 'supper' },
 } as const;
 const weekdays = '日一二三四五六';
 
@@ -52,8 +52,8 @@ export function nightWeekday(now = new Date()) {
   return (taipei.getUTCDay() + (taipei.getUTCHours() < 5 ? 6 : 0)) % 7;
 }
 
-export function listTwoStopPlans(venues: readonly Venue[], origin: Point, hour: number, mood: TwoStopMood, weekday: number) {
-  const { first: firstCategory, second: secondCategory, stay } = plans[mood];
+export function listTwoStopPlans(venues: readonly Venue[], origin: Point, hour: number, mood: TwoStopMood, weekday: number, stay = 90) {
+  const { first: firstCategory, second: secondCategory } = plans[mood];
   const schedule = venues.map((venue) => ({ venue, hours: hours(venue, weekday) }));
   const firstStops = schedule.filter(({ venue }) => venue.category === firstCategory);
   const secondStops = schedule.filter(({ venue }) => venue.category === secondCategory);
