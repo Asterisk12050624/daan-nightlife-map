@@ -114,9 +114,6 @@ const ROULETTE_MOOD_OPTIONS: ReadonlyArray<{ value: VenueCategory; labelKey: str
   { value: 'supper', labelKey: 'wheelEat' },
   { value: 'ktv', labelKey: 'wheelSing' },
 ];
-type PollDraw = { category: VenueCategory; venueId: string; entries: string[] };
-type PollSnapshot = { candidates: string[]; counts: Record<string, number>; draw: PollDraw | null };
-const POLL_ID = /^[a-f0-9]{24}$/;
 
 function mapSymbolSvg(category: VenueCategory | 'bike'): string {
   return `<svg class="map-symbol" aria-hidden="true"><use href="#map-icon-${category}"></use></svg>`;
@@ -181,14 +178,6 @@ export default function NightlifeMapClient() {
   const [rouletteSpinning, setRouletteSpinning] = useState<boolean>(false);
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
-  const [pollId, setPollId] = useState('');
-  const [pollHost, setPollHost] = useState('');
-  const [pollSnapshot, setPollSnapshot] = useState<PollSnapshot | null>(null);
-  const [pollBusy, setPollBusy] = useState(false);
-  const [pollStatus, setPollStatus] = useState('');
-  const [pollChoice, setPollChoice] = useState('');
-  const pollVoterRef = useRef('');
-  const announcedPollRef = useRef('');
 
   /* ========================================================================
      2. Leaflet 實例與非同步競態／節流 Refs
@@ -1241,10 +1230,6 @@ export default function NightlifeMapClient() {
     let cancelled = false;
 
     const hydrateBackendConsent = async () => {
-      if (
-        window.location.hash === '#group-vote' ||
-        POLL_ID.test(new URLSearchParams(window.location.search).get('poll') ?? '')
-      ) return;
       const statusRes = await getLocationAccessStatus({ signal: controller.signal });
       if (cancelled) return;
 
@@ -1806,22 +1791,20 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
-  const handleSpinRoulette = useCallback((sharedDraw?: PollDraw) => {
+  const handleSpinRoulette = useCallback(() => {
     resetRoulette();
     const pool = timeAndSearchVenues
       .filter((item) => item.venue.category === rouletteMood)
       .map((item) => item.venue);
 
-    if (!sharedDraw && !pool.length) {
+    if (!pool.length) {
       setRouletteEmpty(true);
       return;
     }
 
     // 不放回抽樣至多 6 間店家，讓轉盤扇形與店名保持清晰
-    const entries: Venue[] = sharedDraw
-      ? sharedDraw.entries.flatMap((id) => DAAN_VENUES.filter((venue) => venue.id === id))
-      : [];
-    while (!sharedDraw && pool.length > 0 && entries.length < 6) {
+    const entries: Venue[] = [];
+    while (pool.length > 0 && entries.length < 6) {
       const index = Math.floor(Math.random() * pool.length);
       const removed = pool.splice(index, 1)[0];
       if (removed) entries.push(removed);
@@ -1830,9 +1813,7 @@ export default function NightlifeMapClient() {
     const choices = entries
       .map((venue, index) => ({ venue, index }))
       .filter(({ venue }) => entries.length === 1 || venue.id !== rouletteLastIdRef.current);
-    const winner = sharedDraw
-      ? entries.map((venue, index) => ({ venue, index })).find(({ venue }) => venue.id === sharedDraw.venueId)
-      : choices[Math.floor(Math.random() * choices.length)];
+    const winner = choices[Math.floor(Math.random() * choices.length)];
     if (!winner) return;
 
     const slice = 360 / entries.length;
@@ -1854,7 +1835,7 @@ export default function NightlifeMapClient() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const turnDeg = 1800 - (winner.index + 0.5) * slice;
 
-    if (reduced || (sharedDraw && entries.length === 1)) {
+    if (reduced) {
       setRouletteAnimated(false);
       setRouletteTurnDeg(turnDeg);
       rouletteLastIdRef.current = winner.venue.id;
@@ -1884,126 +1865,12 @@ export default function NightlifeMapClient() {
     }, 1250);
   }, [resetRoulette, rouletteMood, timeAndSearchVenues]);
 
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('poll') ?? '';
-    if (!POLL_ID.test(id)) {
-      if (window.location.hash === '#group-vote') setRouletteOpen(true);
-      return;
-    }
-    setPollId(id);
-    try { setPollHost(localStorage.getItem(`daan-poll-host:${id}`) ?? ''); } catch {}
-    setRouletteOpen(true);
-  }, []);
-
-  useEffect(() => {
-    if (!rouletteOpen || !pollId || pollBusy || pollSnapshot?.draw) return;
-    const controller = new AbortController();
-    let timer: number | undefined;
-    async function refreshPoll() {
-      try {
-        const res = await fetch(`/api/polls?room=${pollId}`, {
-          cache: 'no-store', signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        if (res.status === 404) {
-          setPollSnapshot(null);
-          setPollStatus('pollMissing');
-          return;
-        }
-        if (!res.ok) throw Error('Poll unavailable');
-        const data: PollSnapshot = await res.json();
-        if (!controller.signal.aborted) {
-          setPollSnapshot(data);
-          setPollStatus((status) => status === 'pollError' ? '' : status);
-        }
-      } catch {
-        if (!controller.signal.aborted) setPollStatus('pollError');
-      }
-      if (!controller.signal.aborted) timer = window.setTimeout(refreshPoll, 5000);
-    }
-    void refreshPoll();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [rouletteOpen, pollId, pollBusy, pollSnapshot?.draw]);
-
-  useEffect(() => {
-    if (!rouletteOpen) {
-      announcedPollRef.current = '';
-      return;
-    }
-    if (!pollSnapshot?.draw || announcedPollRef.current === pollId) return;
-    announcedPollRef.current = pollId;
-    handleSpinRoulette(pollSnapshot.draw);
-  }, [handleSpinRoulette, pollId, pollSnapshot?.draw, rouletteOpen]);
-
-  async function submitPoll(action: 'create' | 'vote' | 'draw') {
-    if (pollBusy) return;
-    setPollBusy(true);
-    setPollStatus('');
-    try {
-      if (action === 'vote' && !pollVoterRef.current) {
-        const storageKey = `daan-poll-voter:${pollId}`;
-        const fresh = Array.from(crypto.getRandomValues(new Uint8Array(24)),
-          (value) => value.toString(16).padStart(2, '0')).join('');
-        pollVoterRef.current = fresh;
-        try {
-          pollVoterRef.current = localStorage.getItem(storageKey) || fresh;
-          localStorage.setItem(storageKey, pollVoterRef.current);
-        } catch {}
-      }
-      const res = await fetch('/api/polls', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action, room: pollId,
-          ...(action === 'create' && { candidates: processedVenues.map(({ venue }) => venue.id) }),
-          ...(action === 'vote' && { voter: pollVoterRef.current, venueId: pollChoice }),
-          ...(action === 'draw' && { host: pollHost }),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok || (res.status === 409 && data.draw)) {
-        setPollSnapshot({ candidates: data.candidates, counts: data.counts, draw: data.draw });
-        if (action === 'create') {
-          resetRoulette();
-          pollVoterRef.current = '';
-          setPollChoice('');
-          setPollId(data.id);
-          setPollHost(data.host);
-          try { localStorage.setItem(`daan-poll-host:${data.id}`, data.host); } catch {}
-          const url = new URL(window.location.href);
-          url.searchParams.set('poll', data.id);
-          window.history.replaceState(window.history.state, '', url);
-        }
-        if (action === 'vote' && !data.draw) setPollStatus('pollSaved');
-      } else {
-        setPollStatus(data.error === 'noCandidates' ? 'pollNoCandidates'
-          : res.status === 404 ? 'pollMissing' : 'pollError');
-      }
-    } catch {
-      setPollStatus('pollError');
-    } finally {
-      setPollBusy(false);
-    }
-  }
-
   const handleShowRouletteWinner = useCallback(() => {
     const venue = roulettePicked;
     if (!venue) return;
     setRouletteOpen(false);
     resetRoulette();
     setCategory(venue.category);
-    if (pollSnapshot?.draw) {
-      setKeyword('');
-      if (!evaluateVenueOpenState(venue, selectedHour, locale).isOpen) {
-        const openHour = [21, 22, 23, 24, 25, 26, 27, 28].find((hour) =>
-          evaluateVenueOpenState(venue, hour, locale).isOpen
-        );
-        if (openHour !== undefined) setSelectedHour(openHour);
-      }
-    }
     setSelectedVenueId(venue.id);
     if (window.innerWidth <= 960) {
       setMobileView((curr) => (curr === 'list' ? 'map' : curr));
@@ -2012,7 +1879,7 @@ export default function NightlifeMapClient() {
       const cardEl = document.querySelector<HTMLElement>(`[data-venue-id="${venue.id}"]`);
       cardEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
-  }, [locale, pollSnapshot?.draw, resetRoulette, roulettePicked, selectedHour]);
+  }, [resetRoulette, roulettePicked]);
 
   /**
    * 依當前語系渲染 YouBike 2.0 標記（SVG 單車圖示＋多語可借／可還彈出視窗）
@@ -2985,62 +2852,7 @@ export default function NightlifeMapClient() {
           ✕
         </button>
         <h2 id="rouletteTitle">{t(locale, 'wheelTitle')}</h2>
-        <section className="roulette-poll" aria-label={t(locale, 'pollTitle')}>
-          {pollId ? (
-            <>
-              <h3>{t(locale, 'pollTitle')}</h3>
-              <label>
-                {t(locale, 'pollShare')}
-                <input readOnly value={new URL(`?poll=${pollId}`, window.location.href).href}
-                  onFocus={(event) => event.currentTarget.select()} />
-              </label>
-              <button type="button" className="map-ctrl-btn" onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(new URL(`?poll=${pollId}`, window.location.href).href);
-                  setPollStatus('pollCopied');
-                } catch {
-                  document.querySelector<HTMLInputElement>('.roulette-poll input')?.focus();
-                }
-              }}>{t(locale, 'pollCopy')}</button>
-              {pollSnapshot && (
-                <>
-                  <label>
-                    {t(locale, 'pollVenue')}
-                    <select className="language-select" value={pollChoice}
-                      disabled={pollBusy || Boolean(pollSnapshot.draw)}
-                      onChange={(event) => setPollChoice(event.target.value)}>
-                      <option value="">{t(locale, 'pollVenue')}</option>
-                      {pollSnapshot.candidates.map((id) => {
-                        const venue = DAAN_VENUES.find((item) => item.id === id);
-                        return <option key={id} value={id}>{venue?.name ?? id} · {pollSnapshot.counts[id]}</option>;
-                      })}
-                    </select>
-                  </label>
-                  {!pollSnapshot.draw && (
-                    <button type="button" className="map-ctrl-btn" disabled={pollBusy || !pollChoice}
-                      onClick={() => void submitPoll('vote')}>{t(locale, 'pollVote')}</button>
-                  )}
-                  {pollSnapshot.draw
-                    ? <p>{t(locale, 'pollEnded')}</p>
-                    : pollHost
-                      ? <button type="button" className="map-ctrl-btn roulette-spin"
-                          disabled={pollBusy || !Object.values(pollSnapshot.counts).some(Boolean)}
-                          onClick={() => void submitPoll('draw')}>{t(locale, 'pollDraw')}</button>
-                      : <p>{t(locale, 'pollWaiting')}</p>}
-                </>
-              )}
-              {((pollSnapshot?.draw && pollHost) || pollStatus === 'pollMissing') && (
-                <button type="button" className="map-ctrl-btn" disabled={pollBusy}
-                  onClick={() => void submitPoll('create')}>{t(locale, 'pollCreate')}</button>
-              )}
-            </>
-          ) : (
-            <button type="button" className="map-ctrl-btn" disabled={pollBusy}
-              onClick={() => void submitPoll('create')}>{t(locale, 'pollTitle')}</button>
-          )}
-          {pollStatus && <p role="status">{t(locale, pollStatus)}</p>}
-        </section>
-        {!pollId && <fieldset className="roulette-choices">
+        <fieldset className="roulette-choices">
           <legend>{t(locale, 'wheelQuestion')}</legend>
           {ROULETTE_MOOD_OPTIONS.map((opt) => (
             <label key={opt.value}>
@@ -3057,8 +2869,8 @@ export default function NightlifeMapClient() {
               <span>{t(locale, opt.labelKey)}</span>
             </label>
           ))}
-        </fieldset>}
-        {(!pollId || pollSnapshot?.draw) && <div className="roulette-stage" aria-hidden="true">
+        </fieldset>
+        <div className="roulette-stage" aria-hidden="true">
           <div
             id="rouletteDisk"
             className={`roulette-disk ${rouletteAnimated ? 'is-spinning' : ''}`}
@@ -3086,16 +2898,16 @@ export default function NightlifeMapClient() {
               );
             })}
           </div>
-        </div>}
-        {!pollId && <button
+        </div>
+        <button
           type="button"
           className="map-ctrl-btn roulette-spin"
           id="rouletteSpin"
           disabled={rouletteSpinning}
-          onClick={() => handleSpinRoulette()}
+          onClick={handleSpinRoulette}
         >
           {t(locale, 'wheelSpin')}
-        </button>}
+        </button>
         <div className="roulette-result" id="rouletteResult" role="status">
           {rouletteEmpty ? (
             t(locale, 'wheelEmpty')
