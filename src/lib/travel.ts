@@ -3,6 +3,7 @@
  */
 
 import type { PresetOrigin, Venue, VenueCategory } from '../data/venues';
+import { stationName as localizeStationName, t, venueText, type Locale } from './i18n';
 
 export type TravelMode = 'walking' | 'bicycling' | 'driving' | 'transit';
 export type OriginSource = 'preset' | 'gps' | 'ip' | 'map-pin';
@@ -364,9 +365,13 @@ export function getCurrentTaipeiClock(): { text: string; rawHour: number; nightH
   }
 }
 
-export function evaluateVenueOpenState(venue: Venue, selectedHour: number): VenueOpenState {
+export function evaluateVenueOpenState(
+  venue: Venue,
+  selectedHour: number,
+  locale: Locale = 'zh-Hant'
+): VenueOpenState {
   if (venue.is24Hours) {
-    return { isOpen: true, isClosingSoon: false, badgeText: '24H 營業中' };
+    return { isOpen: true, isClosingSoon: false, badgeText: t(locale, 'allDay') };
   }
 
   const openH = venue.openHour;
@@ -385,13 +390,13 @@ export function evaluateVenueOpenState(venue: Venue, selectedHour: number): Venu
       return {
         isOpen: true,
         isClosingSoon: remain <= 1,
-        badgeText: remain <= 1 ? '即將打烊' : '營業中',
+        badgeText: remain <= 1 ? t(locale, 'closing') : t(locale, 'open'),
       };
     }
   }
 
   if (!isOpen) {
-    return { isOpen: false, isClosingSoon: false, badgeText: '此時段休息' };
+    return { isOpen: false, isClosingSoon: false, badgeText: t(locale, 'closed') };
   }
 
   const remain = closeH - selectedHour;
@@ -399,7 +404,9 @@ export function evaluateVenueOpenState(venue: Venue, selectedHour: number): Venu
   return {
     isOpen: true,
     isClosingSoon,
-    badgeText: isClosingSoon ? `即將打烊 (${formatHourLabel(closeH)})` : '營業中',
+    badgeText: isClosingSoon
+      ? `${t(locale, 'closing')} (${formatHourLabel(closeH)})`
+      : t(locale, 'open'),
   };
 }
 
@@ -439,7 +446,8 @@ export function computeTravelEstimates(
   timeMode: TimeFilterMode,
   selectedHour: number,
   activeTravelMode: TravelMode,
-  routingOverride: RoutingOverride | null = null
+  routingOverride: RoutingOverride | null = null,
+  locale: Locale = 'zh-Hant'
 ): TravelEstimateResult {
   const straightKm = haversineKm(origin.lat, origin.lng, venue.lat, venue.lng);
   let roadKm = Math.max(0.06, straightKm * DAAN_GRID_DETOUR_FACTOR);
@@ -476,34 +484,45 @@ export function computeTravelEstimates(
   const bikeMin = Math.max(3, Math.round((roadKm / 13) * 60 + 2));
   const driveMin = Math.max(3, Math.round((roadKm / 26) * 60 + 2));
   const taxiFare = estimateTaipeiTaxiFare(roadKm, effectiveHour);
+  const isZh = locale === 'zh-Hant';
 
   let transitMin: number;
   let transitNote: string;
   if (roadKm < 0.75) {
     transitMin = walkMin;
-    transitNote = isAfterMidnight
-      ? '00:00 後捷運已收班 · 距離極近建議直接步行'
-      : '距離極近（<750m），直接步行比進站更快';
+    transitNote = isZh
+      ? isAfterMidnight
+        ? '00:00 後捷運已收班 · 距離極近建議直接步行'
+        : '距離極近（<750m），直接步行比進站更快'
+      : isAfterMidnight
+      ? t(locale, 'midnight')
+      : `${formatRoadKmText(roadKm)} · ${t(locale, 'walk')}`;
   } else {
     transitMin = Math.max(
       6,
       Math.round(4 + ((roadKm * 0.35) / 4.6) * 60 + ((roadKm * 0.65) / 30) * 60)
     );
-    transitNote = isAfterMidnight
-      ? '台北捷運多數班次已收班，建議改搭深夜公車／計程車或 YouBike'
-      : '含進站候車與出站步行預估時間';
+    transitNote = isZh
+      ? isAfterMidnight
+        ? '台北捷運多數班次已收班，建議改搭深夜公車／計程車或 YouBike'
+        : '含進站候車與出站步行預估時間'
+      : isAfterMidnight
+      ? t(locale, 'midnight')
+      : t(locale, 'routeNote');
   }
 
   const modes: Record<TravelMode, TransitModeEstimate> = {
     walking: {
       mode: 'walking',
       icon: '🚶',
-      title: '步行前往',
-      shortLabel: `🚶 ${walkMin}分`,
+      title: t(locale, 'walk'),
+      shortLabel: t(locale, 'walkShort', { n: walkMin }),
       minutes: walkMin,
-      etaText: `${walkMin} 分鐘`,
+      etaText: t(locale, 'minutes', { n: walkMin }),
       distanceKm: roadKm,
-      note: `約 ${steps.toLocaleString('zh-TW')} 步 · 4.6 km/h 散步速度`,
+      note: isZh
+        ? `約 ${steps.toLocaleString('zh-TW')} 步 · 4.6 km/h 散步速度`
+        : `${formatRoadKmText(roadKm)} · 4.6 km/h`,
       inTraffic: false,
       lines: [],
       unavailable: false,
@@ -515,12 +534,14 @@ export function computeTravelEstimates(
     bicycling: {
       mode: 'bicycling',
       icon: '🚲',
-      title: 'YouBike / 單車',
-      shortLabel: `🚲 ${bikeMin}分`,
+      title: t(locale, 'bike'),
+      shortLabel: t(locale, 'bikeShort', { n: bikeMin }),
       minutes: bikeMin,
-      etaText: `${bikeMin} 分鐘`,
+      etaText: t(locale, 'minutes', { n: bikeMin }),
       distanceKm: roadKm,
-      note: '平均 13 km/h · 含 2 分鐘站點借還車緩衝',
+      note: isZh
+        ? '平均 13 km/h · 含 2 分鐘站點借還車緩衝'
+        : `${formatRoadKmText(roadKm)} · 13 km/h (+2m dock)`,
       inTraffic: false,
       lines: [],
       unavailable: false,
@@ -532,12 +553,14 @@ export function computeTravelEstimates(
     driving: {
       mode: 'driving',
       icon: '🛵',
-      title: '機車 / 計程車',
-      shortLabel: `🛵 ${driveMin}分`,
+      title: t(locale, 'drive'),
+      shortLabel: t(locale, 'driveShort', { n: driveMin }),
       minutes: driveMin,
-      etaText: `${driveMin} 分鐘`,
+      etaText: t(locale, 'minutes', { n: driveMin }),
       distanceKm: roadKm,
-      note: `深夜均速 26 km/h · ${taxiFare.label}`,
+      note: isZh
+        ? `深夜均速 26 km/h · ${taxiFare.label}`
+        : `26 km/h · NT$${taxiFare.low}–${taxiFare.high}`,
       inTraffic: false,
       lines: [],
       unavailable: false,
@@ -549,10 +572,12 @@ export function computeTravelEstimates(
     transit: {
       mode: 'transit',
       icon: '🚇',
-      title: '大眾運輸',
-      shortLabel: `🚇 ${transitMin}分`,
+      title: t(locale, 'transit'),
+      shortLabel: `🚇 ${t(locale, 'minutes', { n: transitMin })}`,
       minutes: transitMin,
-      etaText: isAfterMidnight ? `約 ${transitMin} 分*` : `${transitMin} 分鐘`,
+      etaText: isAfterMidnight
+        ? `${t(locale, 'aboutMinutes', { n: transitMin })}*`
+        : t(locale, 'minutes', { n: transitMin }),
       distanceKm: roadKm,
       note: transitNote,
       inTraffic: false,
@@ -568,39 +593,45 @@ export function computeTravelEstimates(
   if (routingOverride?.source === 'google' && routingOverride.modes) {
     const gModes = routingOverride.modes;
 
-    if (gModes.walking && typeof gModes.walking.minutes === 'number') {
-      const gw = gModes.walking;
+    const gw = gModes.walking;
+    if (gw && typeof gw.minutes === 'number') {
       const wKm = typeof gw.distanceKm === 'number' ? gw.distanceKm : roadKm;
       const wSteps = Math.max(80, Math.round((wKm * 1315) / 10) * 10);
       modes.walking.minutes = gw.minutes;
-      modes.walking.etaText = gw.text || `${gw.minutes} 分鐘`;
-      modes.walking.shortLabel = `🚶 ${gw.minutes}分`;
+      modes.walking.etaText = gw.text || t(locale, 'minutes', { n: gw.minutes });
+      modes.walking.shortLabel = t(locale, 'walkShort', { n: gw.minutes });
       modes.walking.distanceKm = wKm;
-      modes.walking.note = `約 ${wSteps.toLocaleString('zh-TW')} 步 · Google 真實步行 (${formatRoadKmText(wKm)})`;
+      modes.walking.note = isZh
+        ? `約 ${wSteps.toLocaleString('zh-TW')} 步 · Google 真實步行 (${formatRoadKmText(wKm)})`
+        : `Google (${formatRoadKmText(wKm)})`;
       modes.walking.isGoogleLive = true;
     }
 
-    if (gModes.bicycling && typeof gModes.bicycling.minutes === 'number') {
-      const gb = gModes.bicycling;
+    const gb = gModes.bicycling;
+    if (gb && typeof gb.minutes === 'number') {
       const bKm = typeof gb.distanceKm === 'number' ? gb.distanceKm : roadKm;
       modes.bicycling.minutes = gb.minutes;
-      modes.bicycling.etaText = gb.text || `${gb.minutes} 分鐘`;
-      modes.bicycling.shortLabel = `🚲 ${gb.minutes}分`;
+      modes.bicycling.etaText = gb.text || t(locale, 'minutes', { n: gb.minutes });
+      modes.bicycling.shortLabel = t(locale, 'bikeShort', { n: gb.minutes });
       modes.bicycling.distanceKm = bKm;
-      modes.bicycling.note = `Google 單車路線 ${formatRoadKmText(bKm)}（另建議預留 2 分鐘借還車）`;
+      modes.bicycling.note = isZh
+        ? `Google 單車路線 ${formatRoadKmText(bKm)}（另建議預留 2 分鐘借還車）`
+        : `Google (${formatRoadKmText(bKm)})`;
       modes.bicycling.isGoogleLive = true;
     }
 
-    if (gModes.driving && typeof gModes.driving.minutes === 'number') {
-      const gd = gModes.driving;
+    const gd = gModes.driving;
+    if (gd && typeof gd.minutes === 'number') {
       const dKm = typeof gd.distanceKm === 'number' ? gd.distanceKm : roadKm;
       const gFare = estimateTaipeiTaxiFare(dKm, effectiveHour);
       modes.driving.minutes = gd.minutes;
-      modes.driving.etaText = gd.text || `${gd.minutes} 分鐘`;
-      modes.driving.shortLabel = `🛵 ${gd.minutes}分`;
+      modes.driving.etaText = gd.text || t(locale, 'minutes', { n: gd.minutes });
+      modes.driving.shortLabel = t(locale, 'driveShort', { n: gd.minutes });
       modes.driving.distanceKm = dKm;
       modes.driving.inTraffic = Boolean(gd.inTraffic);
-      modes.driving.note = `${gd.inTraffic ? 'Google 即時路況 · ' : 'Google 道路估算 · '}${gFare.label}`;
+      modes.driving.note = isZh
+        ? `${gd.inTraffic ? 'Google 即時路況 · ' : 'Google 道路估算 · '}${gFare.label}`
+        : `Google · NT$${gFare.low}–${gFare.high}`;
       modes.driving.isGoogleLive = true;
     }
 
@@ -609,26 +640,30 @@ export function computeTravelEstimates(
       const gLines = Array.isArray(gt.lines) ? gt.lines.filter(Boolean) : [];
       if (gt.unavailable) {
         modes.transit.minutes = null;
-        modes.transit.etaText = gt.text || '無班次';
-        modes.transit.shortLabel = '🚇 無班次';
+        modes.transit.etaText = gt.text || (isZh ? '無班次' : '—');
+        modes.transit.shortLabel = isZh ? '🚇 無班次' : '🚇 —';
         modes.transit.unavailable = true;
         modes.transit.lines = [];
         modes.transit.reason =
           gt.reason ||
-          '深夜時段（00:00 後）台北捷運多已收班，目前查無大眾運輸班次，建議改搭計程車、機車或 YouBike';
+          (isZh
+            ? '深夜時段（00:00 後）台北捷運多已收班，目前查無大眾運輸班次，建議改搭計程車、機車或 YouBike'
+            : t(locale, 'midnight'));
         modes.transit.note = modes.transit.reason;
         modes.transit.isAfterMidnight = true;
         modes.transit.isGoogleLive = true;
       } else if (typeof gt.minutes === 'number') {
         const tKm = typeof gt.distanceKm === 'number' ? gt.distanceKm : roadKm;
         modes.transit.minutes = gt.minutes;
-        modes.transit.etaText = gt.text || `${gt.minutes} 分鐘`;
-        modes.transit.shortLabel = `🚇 ${gt.minutes}分`;
+        modes.transit.etaText = gt.text || t(locale, 'minutes', { n: gt.minutes });
+        modes.transit.shortLabel = `🚇 ${t(locale, 'minutes', { n: gt.minutes })}`;
         modes.transit.distanceKm = tKm;
         modes.transit.lines = gLines;
-        modes.transit.note = gLines.length
-          ? 'Google 實時班次規劃（含進站候車與步行轉乘）'
-          : 'Google 大眾運輸實時規劃（含步行銜接）';
+        modes.transit.note = isZh
+          ? gLines.length
+            ? 'Google 實時班次規劃（含進站候車與步行轉乘）'
+            : 'Google 大眾運輸實時規劃（含步行銜接）'
+          : t(locale, 'routeNote');
         modes.transit.isGoogleLive = true;
       }
     }
@@ -786,7 +821,8 @@ export function stationWalkMode(
   timeMode: TimeFilterMode,
   selectedHour: number,
   route: RoutingOverride | null = null,
-  trip: MetroTripPlan | null = null
+  trip: MetroTripPlan | null = null,
+  locale: Locale = 'zh-Hant'
 ): TransitModeEstimate {
   const walkEstimate = computeTravelEstimates(
     station,
@@ -794,7 +830,8 @@ export function stationWalkMode(
     timeMode,
     selectedHour,
     'walking',
-    route
+    route,
+    locale
   );
   const walk = walkEstimate.modes.walking;
   const exitMinutes =
@@ -802,7 +839,7 @@ export function stationWalkMode(
       ? Math.max(1, Math.round(route.durationSeconds / 60))
       : walk.minutes ?? 1;
 
-  const stationName = station.name.replace(/（.*?）|\(.*?\)/g, '');
+  const arrivalName = localizeStationName(locale, station.name);
   const hasRide = Boolean(trip && trip.segments.length > 0);
   const entryMinutes =
     hasRide && trip
@@ -819,14 +856,17 @@ export function stationWalkMode(
     ...walk,
     mode: 'transit',
     icon: '🚇',
-    title: '捷運＋步行',
+    title: t(locale, 'metro'),
     minutes: totalMinutes,
-    shortLabel: `🚇 ${totalMinutes}分`,
-    etaText: `約 ${totalMinutes} 分鐘`,
+    shortLabel: `🚇 ${t(locale, 'minutes', { n: totalMinutes })}`,
+    etaText: t(locale, 'aboutMinutes', { n: totalMinutes }),
     note:
       hasRide && trip
-        ? `${trip.start.name}上車 · ${stationName}下車`
-        : `${stationName}出站步行 · 同站免搭乘`,
+        ? t(locale, 'stationPair', {
+            start: localizeStationName(locale, trip.start.name),
+            end: arrivalName,
+          })
+        : t(locale, 'sameStation', { station: arrivalName }),
     exitMinutes,
     isAfterMidnight: walkEstimate.isAfterMidnight,
     gmapsUrl:
@@ -983,7 +1023,11 @@ export function getPlatformLocationGuide(): string {
   return '請點網址列左側網站權限將「位置」改為允許，並確認裝置系統定位服務已開啟';
 }
 
-export function matchesVenueKeyword(venue: Venue, rawKeyword: string): boolean {
+export function matchesVenueKeyword(
+  venue: Venue,
+  rawKeyword: string,
+  locale: Locale = 'zh-Hant'
+): boolean {
   if (!rawKeyword.trim()) return true;
   const tokens = rawKeyword.toLowerCase().trim().split(/\s+/).filter(Boolean);
   if (!tokens.length) return true;
@@ -995,6 +1039,8 @@ export function matchesVenueKeyword(venue: Venue, rawKeyword: string): boolean {
     venue.address,
     venue.highlight,
     venue.description,
+    venueText(locale, venue, 'description'),
+    venueText(locale, venue, 'highlight'),
     ...venue.tags,
   ]
     .join(' ')
