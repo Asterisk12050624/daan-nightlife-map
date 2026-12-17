@@ -131,7 +131,7 @@ function createDefaultOrigin(): ActiveOrigin {
   };
 }
 
-export default function NightlifeMapClient() {
+export default function NightlifeMapClient({ feedbackEnabled }: { feedbackEnabled: boolean }) {
   /* ========================================================================
      1. 核心 UI、篩選、起點與後端定位授權狀態
      ======================================================================== */
@@ -180,6 +180,7 @@ export default function NightlifeMapClient() {
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
   const [twoStopsMood, setTwoStopsMood] = useState<TwoStopMood | null>(null);
+  const [twoStopsDeparture, setTwoStopsDeparture] = useState<string | null>(null);
   const [twoStopsStay, setTwoStopsStay] = useState(90);
   const [twoStopsIndex, setTwoStopsIndex] = useState(0);
   const [twoStopsOpen, setTwoStopsOpen] = useState(false);
@@ -1802,15 +1803,18 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
+  const departureTime = twoStopsDeparture ?? formatPlanTime(selectedHour * 60);
+  const [departureHour, departureMinute] = departureTime.split(':').map(Number);
+  const departureMinutes = (departureHour < 5 ? departureHour + 24 : departureHour) * 60 + departureMinute;
   const twoStopsPlans = useMemo(() => twoStopsMood
-    ? listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday(), twoStopsStay) : [],
-    [origin, selectedHour, twoStopsMood, twoStopsStay]);
+    ? listTwoStopPlans(DAAN_VENUES, origin, departureMinutes, twoStopsMood, nightWeekday(), twoStopsStay) : [],
+    [origin, departureMinutes, twoStopsMood, twoStopsStay]);
   const twoStopsPlan = twoStopsPlans[twoStopsIndex % twoStopsPlans.length];
 
   function drawTwoStops(mood: TwoStopMood) {
     const sameMood = mood === twoStopsMood;
     const count = sameMood ? twoStopsPlans.length
-      : listTwoStopPlans(DAAN_VENUES, origin, selectedHour, mood, nightWeekday(), twoStopsStay).length;
+      : listTwoStopPlans(DAAN_VENUES, origin, departureMinutes, mood, nightWeekday(), twoStopsStay).length;
     if (count === 0) {
       setTwoStopsIndex(0);
     } else if (sameMood && count > 1) {
@@ -2305,6 +2309,7 @@ export default function NightlifeMapClient() {
             >
               {t(locale, 'wheelTitle')}
             </button>
+            {feedbackEnabled && <a className="map-ctrl-btn" href="/feedback">{t(locale, 'feedbackBox')}</a>}
             <div className="result-summary">
               <strong>{processedVenues.length}</strong> {t(locale, 'results')}
             </div>
@@ -2894,13 +2899,17 @@ export default function NightlifeMapClient() {
                 </button>
               ))}
             </div>
+            <label htmlFor="twoStopsDeparture">{t(locale, 'twoStopsDeparture')}</label>{' '}
+            <input id="twoStopsDeparture" className="map-ctrl-btn" type="time" value={departureTime}
+              onChange={(event) => setTwoStopsDeparture(event.currentTarget.value || null)} />
+            {' '}
             <label htmlFor="twoStopsStay">{t(locale, 'twoStopsStay')}</label>{' '}
             <select id="twoStopsStay" className="map-ctrl-btn" value={twoStopsStay}
               onChange={(event) => {
                 const stay = Number(event.currentTarget.value);
                 setTwoStopsStay(stay);
                 if (!twoStopsMood) return;
-                const options = listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday(), stay);
+                const options = listTwoStopPlans(DAAN_VENUES, origin, departureMinutes, twoStopsMood, nightWeekday(), stay);
                 const current = options.findIndex(({ first, second }) =>
                   first.id === twoStopsPlan?.first.id && second.id === twoStopsPlan?.second.id);
                 setTwoStopsIndex(current >= 0 ? current : Math.floor(Math.random() * options.length));

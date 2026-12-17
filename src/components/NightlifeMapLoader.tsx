@@ -15,6 +15,6 @@ const NightlifeMapClient = dynamic(() => import('./NightlifeMapClient'), {
   ),
 });
 
-export default function NightlifeMapLoader() {
-  return <NightlifeMapClient />;
+export default function NightlifeMapLoader({ feedbackEnabled }: { feedbackEnabled: boolean }) {
+  return <NightlifeMapClient feedbackEnabled={feedbackEnabled} />;
 }
