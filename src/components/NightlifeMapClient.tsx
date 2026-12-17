@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { formatPlanTime, nightWeekday, planTwoStops, type TwoStopMood } from '../lib/two-stops';
 import {
   DAAN_PRESET_ORIGINS,
   DAAN_VENUES,
@@ -178,6 +179,14 @@ export default function NightlifeMapClient() {
   const [rouletteSpinning, setRouletteSpinning] = useState<boolean>(false);
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
+  const [twoStopsMood, setTwoStopsMood] = useState<TwoStopMood | null>(null);
+  const [twoStopsOpen, setTwoStopsOpen] = useState(false);
+  useEffect(() => {
+    if (window.location.hash === '#two-stops') {
+      setRouletteOpen(true);
+      setTwoStopsOpen(true);
+    }
+  }, []);
 
   /* ========================================================================
      2. Leaflet 實例與非同步競態／節流 Refs
@@ -1791,6 +1800,10 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
+  const twoStopsPlan = useMemo(() => twoStopsMood
+    ? planTwoStops(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday()) : null,
+    [origin, selectedHour, twoStopsMood]);
+
   const handleSpinRoulette = useCallback(() => {
     resetRoulette();
     const pool = timeAndSearchVenues
@@ -2852,6 +2865,32 @@ export default function NightlifeMapClient() {
           ✕
         </button>
         <h2 id="rouletteTitle">{t(locale, 'wheelTitle')}</h2>
+          <details className="roulette-poll" open={twoStopsOpen}
+            onToggle={(event) => setTwoStopsOpen(event.currentTarget.open)}>
+            <summary>{t(locale, 'twoStops')}</summary>
+            <div className="roulette-choices">
+              {(['eatSing', 'drinkEat'] as const).map((mood) => (
+                <button key={mood} type="button" className="map-ctrl-btn"
+                  aria-pressed={twoStopsMood === mood} onClick={() => setTwoStopsMood(mood)}>
+                  {t(locale, mood)}
+                </button>
+              ))}
+            </div>
+            {twoStopsMood && (
+              <div className="roulette-result" aria-live="polite">
+                {twoStopsPlan ? (
+                  <>
+                    <p><strong>{formatPlanTime(twoStopsPlan.firstArrival)} · {twoStopsPlan.first.name}</strong></p>
+                    <p>{t(locale, 'twoStopsRoute', { walk: twoStopsPlan.between, stay: twoStopsPlan.stay })}</p>
+                    <p><strong>{formatPlanTime(twoStopsPlan.secondArrival)} · {twoStopsPlan.second.name}</strong></p>
+                    <p>{t(locale, 'twoStopsOpen')}</p>
+                    <p>{venueText(locale, twoStopsPlan.second, 'hoursText')}</p>
+                    <p>{t(locale, 'twoStopsNote')}</p>
+                  </>
+                ) : <p>{t(locale, 'twoStopsEmpty')}</p>}
+              </div>
+            )}
+          </details>
         <fieldset className="roulette-choices">
           <legend>{t(locale, 'wheelQuestion')}</legend>
           {ROULETTE_MOOD_OPTIONS.map((opt) => (
