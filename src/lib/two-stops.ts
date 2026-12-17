@@ -52,12 +52,12 @@ export function nightWeekday(now = new Date()) {
   return (taipei.getUTCDay() + (taipei.getUTCHours() < 5 ? 6 : 0)) % 7;
 }
 
-export function planTwoStops(venues: readonly Venue[], origin: Point, hour: number, mood: TwoStopMood, weekday: number) {
+export function listTwoStopPlans(venues: readonly Venue[], origin: Point, hour: number, mood: TwoStopMood, weekday: number) {
   const { first: firstCategory, second: secondCategory, stay } = plans[mood];
   const schedule = venues.map((venue) => ({ venue, hours: hours(venue, weekday) }));
   const firstStops = schedule.filter(({ venue }) => venue.category === firstCategory);
   const secondStops = schedule.filter(({ venue }) => venue.category === secondCategory);
-  const options = firstStops.flatMap(({ venue: first, hours: firstHours }) => {
+  return firstStops.flatMap(({ venue: first, hours: firstHours }) => {
     if (!firstHours) return [];
     const initialWalk = walkMinutes(origin, first);
     const firstArrival = hour * 60 + initialWalk;
@@ -72,7 +72,6 @@ export function planTwoStops(venues: readonly Venue[], origin: Point, hour: numb
       return [{ first, second, initialWalk, between, firstArrival, secondArrival, stay }];
     });
   });
-  return options.sort((a, b) => a.secondArrival - b.secondArrival || b.second.rating - a.second.rating)[0] ?? null;
 }
 
 export function formatPlanTime(minutes: number) {
