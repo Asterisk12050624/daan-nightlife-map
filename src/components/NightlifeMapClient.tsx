@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { formatPlanTime, nightWeekday, planTwoStops, type TwoStopMood } from '../lib/two-stops';
+import { formatPlanTime, nightWeekday, listTwoStopPlans, type TwoStopMood } from '../lib/two-stops';
 import {
   DAAN_PRESET_ORIGINS,
   DAAN_VENUES,
@@ -180,6 +180,7 @@ export default function NightlifeMapClient() {
   const [roulettePicked, setRoulettePicked] = useState<Venue | null>(null);
   const [rouletteEmpty, setRouletteEmpty] = useState<boolean>(false);
   const [twoStopsMood, setTwoStopsMood] = useState<TwoStopMood | null>(null);
+  const [twoStopsIndex, setTwoStopsIndex] = useState(0);
   const [twoStopsOpen, setTwoStopsOpen] = useState(false);
   useEffect(() => {
     if (window.location.hash === '#two-stops') {
@@ -1800,9 +1801,25 @@ export default function NightlifeMapClient() {
     setSortBy('distance');
   }, []);
 
-  const twoStopsPlan = useMemo(() => twoStopsMood
-    ? planTwoStops(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday()) : null,
+  const twoStopsPlans = useMemo(() => twoStopsMood
+    ? listTwoStopPlans(DAAN_VENUES, origin, selectedHour, twoStopsMood, nightWeekday()) : [],
     [origin, selectedHour, twoStopsMood]);
+  const twoStopsPlan = twoStopsPlans[twoStopsIndex % twoStopsPlans.length];
+
+  function drawTwoStops(mood: TwoStopMood) {
+    const sameMood = mood === twoStopsMood;
+    const count = sameMood ? twoStopsPlans.length
+      : listTwoStopPlans(DAAN_VENUES, origin, selectedHour, mood, nightWeekday()).length;
+    if (count === 0) {
+      setTwoStopsIndex(0);
+    } else if (sameMood && count > 1) {
+      const offset = 1 + Math.floor(Math.random() * (count - 1));
+      setTwoStopsIndex((twoStopsIndex + offset) % count);
+    } else {
+      setTwoStopsIndex(Math.floor(Math.random() * count));
+    }
+    setTwoStopsMood(mood);
+  }
 
   const handleSpinRoulette = useCallback(() => {
     resetRoulette();
@@ -2871,7 +2888,7 @@ export default function NightlifeMapClient() {
             <div className="roulette-choices">
               {(['eatSing', 'drinkEat'] as const).map((mood) => (
                 <button key={mood} type="button" className="map-ctrl-btn"
-                  aria-pressed={twoStopsMood === mood} onClick={() => setTwoStopsMood(mood)}>
+                  aria-pressed={twoStopsMood === mood} onClick={() => drawTwoStops(mood)}>
                   {t(locale, mood)}
                 </button>
               ))}
@@ -2885,7 +2902,13 @@ export default function NightlifeMapClient() {
                     <p><strong>{formatPlanTime(twoStopsPlan.secondArrival)} · {twoStopsPlan.second.name}</strong></p>
                     <p>{t(locale, 'twoStopsOpen')}</p>
                     <p>{venueText(locale, twoStopsPlan.second, 'hoursText')}</p>
+                    <p>{t(locale, twoStopsMood === 'eatSing' ? 'twoStopsSingTip' : 'twoStopsSupperTip')}</p>
                     <p>{t(locale, 'twoStopsNote')}</p>
+                    {twoStopsPlans.length > 1 && (
+                      <button type="button" className="map-ctrl-btn roulette-spin" onClick={() => drawTwoStops(twoStopsMood)}>
+                        {t(locale, 'twoStopsReroll')}
+                      </button>
+                    )}
                   </>
                 ) : <p>{t(locale, 'twoStopsEmpty')}</p>}
               </div>
