@@ -246,3 +246,9 @@
 - **Phase 11-1（API 負責人，`refactor(phase-11/api)`）**：刪除 `src/app/api/polls/route.ts` 並自 `.env.example` 清除 `UPSTASH_REDIS_REST_URL` 與 `UPSTASH_REDIS_REST_TOKEN`。
 - **Phase 11-2（執行者 B，`refactor(phase-11/ui)`）**：清理 `src/components/NightlifeMapClient.tsx`、`src/app/globals.css`、`src/lib/i18n.ts`、`index.html` 與 `i18n.js` 中全部群組投票相關介面、樣式、14 個多語 key 與壞連結入口，100% 完整保留單人推薦轉盤、50 間場所 6 語翻譯、霓虹介面、SVG 圖示、台北捷運、YouBike 代理與後端定位存取權。
 - **Phase 11-3（管理者，`docs(phase-11/log)`）**：清除 `.next` 舊快取後通過 `npm run build`（含完整型別與 Lint 檢查零錯誤），更新本紀錄並標記 **`v2.6-remove-polls`** 推送至 GitHub `main`，觸發 Vercel 自動更新 `https://daan-nightlife-map.vercel.app/`。
+
+## 2026-12-17｜今晚兩站
+
+- 在「今晚去哪？」加入「吃完去唱歌」和「小酌後吃宵夜」，依起點、出發整點、步行時間和第一站停留時間推薦兩站。
+- 用分鐘比較預估抵達時刻與店家表定營業時間，納入可解析的固定公休、延長時段和最後點餐。靜態版提供 Next.js 行程入口。
+- 通過 TypeScript 檢查，並驗證兩種行程、跨午夜、半點打烊、固定公休、週末延長與最後點餐。
